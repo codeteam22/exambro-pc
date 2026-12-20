@@ -60,7 +60,7 @@ func Jalankan(opsi Opsi, p Penanganan) (*Jendela, func() error, error) {
 			C.free(unsafe.Pointer(data))
 			C.free(unsafe.Pointer(skrip))
 		}()
-		C.ex_buat(judul, ua, cbool(opsi.DevTools), cbool(opsi.IzinkanZoom), cbool(opsi.IzinkanKamera), cbool(opsi.AbaikanSertifikat), data, skrip)
+		C.ex_buat(judul, ua, cbool(opsi.DevTools), cbool(opsi.IzinkanZoom), cbool(opsi.IzinkanKamera), cbool(opsi.IzinkanMikrofon), cbool(opsi.AbaikanSertifikat), data, skrip)
 		C.ex_jalankan()
 		return nil
 	}
@@ -90,6 +90,9 @@ func (j *Jendela) Eval(js string) {
 
 // Fokus mengembalikan fokus ke jendela.
 func (j *Jendela) Fokus() { C.ex_fokus() }
+
+// Bisukan membisukan/menyalakan suara halaman.
+func (j *Jendela) Bisukan(bisu bool) { C.ex_bisukan(cbool(bisu)) }
 
 // Tutup mengakhiri loop GTK.
 func (j *Jendela) Tutup() { C.ex_keluar() }

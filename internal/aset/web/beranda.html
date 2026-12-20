@@ -228,6 +228,7 @@
   .b-kedua{background:var(--putih);color:var(--tinta);border:1.5px solid var(--garis)}.b-kedua:hover:not(:disabled){border-color:var(--garis-hover);background:var(--pilih)}
   .b-hantu{background:none;color:var(--redup);padding:8px 12px}.b-hantu:hover{color:var(--tinta);background:var(--garis-2)}
   .b-merah{background:var(--putih);color:var(--gagal);border:1.5px solid var(--gagal-g)}.b-merah:hover:not(:disabled){background:var(--gagal-l)}
+  .b-bahaya{background:var(--gagal);color:var(--putih)}.b-bahaya:hover:not(:disabled){filter:brightness(1.08)}
   .b-kecil{padding:7px 12px;font-size:13px}
   .b-ikon{padding:0;width:34px;height:34px;justify-content:center}
   input[type=text],input[type=password],input[type=number],input[type=url],textarea{font:inherit;font-size:14px;padding:10px 12px;border:1.5px solid var(--garis-kuat);border-radius:9px;outline:none;background:var(--putih);color:var(--tinta);width:100%}
@@ -296,6 +297,12 @@
   .angka button{border-radius:0;padding:0;width:42px;height:40px;background:var(--permukaan-2);color:var(--tinta);font-size:18px}
   .angka input{border:0;border-radius:0;text-align:center;font-family:var(--papan);font-size:17px;box-shadow:none!important;padding:8px 0}
   .pilihan-kamera{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}
+  #barisSSID{display:none}
+  .bagian:has(input[name=wifi][value=ssid]:checked) #barisSSID{display:grid}
+  .volume{display:flex;align-items:center;gap:12px;justify-content:flex-end}
+  .volume input{width:170px;accent-color:var(--dinas)}
+  .volume output{min-width:44px;font-variant-numeric:tabular-nums;font-weight:600}
+  .volume button{white-space:nowrap}
   .kartu-pilih{border:1.5px solid var(--garis);border-radius:var(--r);padding:16px;cursor:pointer;background:var(--putih);display:flex;flex-direction:column;gap:6px;transition:border-color .15s}
   .kartu-pilih:hover{border-color:var(--garis-hover)}
   .kartu-pilih input{position:absolute;opacity:0;pointer-events:none}
@@ -522,6 +529,15 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<!-- Konfirmasi tutup aplikasi -->
+<div class="tirai" id="mKeluar" role="dialog" aria-modal="true" aria-labelledby="jKeluar"><div class="dialog">
+  <div class="badan">
+    <h3 id="jKeluar">Tutup aplikasi ujian?</h3>
+    <p>Aplikasi akan ditutup. Buka lagi bila ingin memulai ujian.</p>
+  </div>
+  <div class="kaki"><button class="b-kedua" id="bBatalKeluar">Batal</button><button class="b-bahaya" id="bYaKeluar">Ya, tutup</button></div>
+</div></div>
+
 <!-- Sandi pengawas -->
 <div class="tirai" id="mSandi" role="dialog" aria-modal="true"><div class="dialog">
   <div class="badan">
@@ -547,6 +563,7 @@
       <button data-bag="server"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Server ujian</button>
       <button data-bag="keamanan"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Keamanan</button>
       <button data-bag="webcam"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="10" r="7"/><circle cx="12" cy="10" r="2.5"/><path d="M8 20h8M12 17v3"/></svg>Webcam</button>
+      <button data-bag="perangkat"><svg class="i" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>Perangkat &amp; suara</button>
       <button data-bag="aplikasi"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>Aplikasi terlarang</button>
       <button data-bag="sandi"><svg class="i" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg>Sandi<span class="tanda sembunyi" id="tandaSandi"></span></button>
       <hr>
@@ -658,12 +675,42 @@
       </section>
 
       <!-- Webcam -->
+      <!-- Perangkat & suara -->
+      <section class="bagian" data-bagian="perangkat">
+        <h3>Perangkat &amp; suara</h3>
+        <p class="ket">Izin perangkat komputer selama ujian. Bluetooth dan WiFi diperiksa sebelum ujian dimulai dan dipantau selama ujian.</p>
+        <div class="kotak">
+          <h4>Suara dan mikrofon</h4>
+          <label class="saklar"><div><b>Izinkan suara halaman ujian</b><small><b class="nyala">Nyala:</b> audio dan video soal (misalnya listening) terdengar. <b class="mati">Mati:</b> halaman ujian dibisukan selama ujian.</small></div><input type="checkbox" data-b="izinkan_suara"><span class="rel"></span></label>
+          <label class="saklar"><div><b>Izinkan mikrofon</b><small>Web ujian boleh memakai mikrofon, misalnya untuk soal lisan. Berlaku setelah aplikasi dibuka ulang.</small></div><input type="checkbox" data-b="izinkan_mikrofon"><span class="rel"></span></label>
+        </div>
+        <div class="kotak">
+          <h4>Bluetooth</h4>
+          <label class="saklar"><div><b>Izinkan Bluetooth</b><small><b class="nyala">Nyala:</b> Bluetooth boleh dipakai. <b class="mati">Mati:</b> ujian tidak bisa dimulai bila Bluetooth menyala, dan menyalakannya saat ujian dicatat sebagai pelanggaran (mencegah earphone atau HP tersambung).</small></div><input type="checkbox" data-b="izinkan_bluetooth"><span class="rel"></span></label>
+        </div>
+        <div class="kotak">
+          <h4>WiFi</h4>
+          <div class="pilihan-kamera">
+            <label class="kartu-pilih"><input type="radio" name="wifi" value="bebas"><span class="ik"><svg class="i" viewBox="0 0 24 24"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></svg></span><b>Bebas</b><small>Komputer boleh tersambung lewat WiFi atau kabel LAN.</small></label>
+            <label class="kartu-pilih"><input type="radio" name="wifi" value="kabel"><span class="ik"><svg class="i" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="8" rx="1"/><path d="M10 3v3M14 3v3M12 11v10"/></svg></span><b>Wajib kabel LAN</b><small>Ujian ditolak bila komputer memakai WiFi; pindah ke WiFi saat ujian dicatat sebagai pelanggaran.</small></label>
+            <label class="kartu-pilih"><input type="radio" name="wifi" value="ssid"><span class="ik"><svg class="i" viewBox="0 0 24 24"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0"/><path d="M9 17l2 2 4-4"/></svg></span><b>Hanya WiFi tertentu</b><small>Hanya nama WiFi di bawah yang boleh dipakai (hotspot HP ditolak). Kabel LAN tetap boleh.</small></label>
+          </div>
+          <div class="baris tumpuk" id="barisSSID"><div class="lbl"><b>Nama WiFi yang diizinkan</b><small>Satu nama per baris, persis seperti di daftar WiFi Windows. Di Windows 11 terbaru, nyalakan <i>Pengaturan → Privasi &amp; keamanan → Lokasi → Izinkan aplikasi desktop mengakses lokasi</i> supaya nama WiFi terbaca.</small></div><textarea data-l="wifi_diizinkan" rows="3" placeholder="WiFi-Lab-Komputer"></textarea></div>
+        </div>
+        <div class="kotak">
+          <h4>Bunyi keluar aplikasi</h4>
+          <label class="saklar"><div><b>Bunyi saat aplikasi ditutup</b><small>Tanda bagi pengawas bahwa ada komputer yang keluar dari aplikasi ujian.</small></div><input type="checkbox" data-b="suara_keluar"><span class="rel"></span></label>
+          <div class="baris"><div class="lbl"><b>Volume bunyi</b><small>Uji dulu supaya terdengar jelas di ruang ujian.</small></div>
+            <div class="volume"><input type="range" id="fVolume" min="1" max="100" step="1" aria-label="Volume bunyi keluar"><output id="oVolume">70%</output><button type="button" class="b-kedua b-kecil" id="bUjiBunyi">Uji bunyi</button></div></div>
+        </div>
+      </section>
+
       <section class="bagian" data-bagian="webcam">
         <h3>Webcam</h3>
         <p class="ket">Tentukan apakah webcam dipakai selama ujian.</p>
         <div class="pilihan-kamera">
-          <label class="kartu-pilih"><input type="radio" name="kamera" value="mati"><span class="ik"><svg class="i" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.2A7 7 0 0 1 19 10c0 1.2-.3 2.3-.8 3.3M15.5 15.5A7 7 0 0 1 5 10c0-1.3.4-2.6 1-3.6M8 20h8M12 17v3"/></svg></span><b>Mati</b><small>Webcam dan mikrofon tidak bisa dipakai sama sekali.</small></label>
-          <label class="kartu-pilih"><input type="radio" name="kamera" value="izinkan"><span class="ik"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="10" r="7"/><circle cx="12" cy="10" r="2.5"/><path d="M8 20h8M12 17v3"/></svg></span><b>Izinkan</b><small>Web ujian boleh memakai webcam dan mikrofon, misalnya untuk foto profil atau soal lisan.</small></label>
+          <label class="kartu-pilih"><input type="radio" name="kamera" value="mati"><span class="ik"><svg class="i" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.2A7 7 0 0 1 19 10c0 1.2-.3 2.3-.8 3.3M15.5 15.5A7 7 0 0 1 5 10c0-1.3.4-2.6 1-3.6M8 20h8M12 17v3"/></svg></span><b>Mati</b><small>Webcam tidak bisa dipakai sama sekali.</small></label>
+          <label class="kartu-pilih"><input type="radio" name="kamera" value="izinkan"><span class="ik"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="10" r="7"/><circle cx="12" cy="10" r="2.5"/><path d="M8 20h8M12 17v3"/></svg></span><b>Izinkan</b><small>Web ujian boleh memakai webcam, misalnya untuk foto profil. Izin mikrofon ada di <b>Perangkat &amp; suara</b>.</small></label>
           <label class="kartu-pilih"><input type="radio" name="kamera" value="wajib"><span class="ik"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="10" r="7"/><circle cx="12" cy="10" r="2.5"/><path d="M8 20h8M12 17v3M19 3l2 2"/></svg></span><b>Wajib (pengawasan)</b><small>Komputer harus punya webcam yang berfungsi. Video webcam tampil di pojok layar selama ujian; webcam yang dicabut dicatat sebagai pelanggaran.</small></label>
         </div>
         <div class="kotak">
@@ -1305,6 +1352,8 @@
     $$('input[name=latar]').forEach((r) => r.checked = r.value === (g.g ? 'gelap' : 'terang'));
     $('#fWarnaUtama').value = g.u; $('#fWarnaAksen').value = g.a;
     tandaiContoh();
+    $$('input[name=wifi]').forEach((r) => r.checked = r.value === (k.mode_wifi || 'bebas'));
+    $('#fVolume').value = k.volume_keluar || 70; gambarVolume();
     const mode = k.wajib_webcam ? 'wajib' : (k.izinkan_kamera ? 'izinkan' : 'mati');
     $$('input[name=kamera]').forEach((r) => r.checked = r.value === mode);
     $('#daftarServer').innerHTML = '';
@@ -1355,6 +1404,8 @@
     k.aplikasi_terlarang = [...daftarApp];
     k.logo = logoData;
     k.baterai_min = Math.max(0, Math.min(90, parseInt($('#fBaterai').value || '0', 10) || 0));
+    k.mode_wifi = ($('input[name=wifi]:checked') || {}).value || 'bebas';
+    k.volume_keluar = Math.max(1, Math.min(100, parseInt($('#fVolume').value, 10) || 70));
     const g = gayaForm();
     Object.assign(k, { tema: g.tema, pola: g.pola, warna_utama: g.u, warna_aksen: g.a, latar_gelap: g.g });
     return k;
@@ -1450,7 +1501,31 @@
     $('#bPasang').textContent = p.terpasang ? 'Buat ulang pintasan' : 'Pasang ke komputer ini';
   };
 
-  $('#bKeluar').onclick = () => kirim({ aksi: 'keluar_beranda' });
+  // Bunyi keluar aplikasi: tiga nada turun (~0,8 detik), volume 1–100.
+  const bunyiKeluar = (volume) => {
+    try {
+      const ac = new (window.AudioContext || window.webkitAudioContext)();
+      const puncak = Math.max(0.01, Math.min(1, (volume || 70) / 100)) * 0.5;
+      [[784, 0], [587.33, 0.18], [392, 0.36]].forEach(([f, t]) => {
+        const o = ac.createOscillator(), g = ac.createGain(), m = ac.currentTime + t;
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, m);
+        g.gain.exponentialRampToValueAtTime(puncak, m + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, m + 0.42);
+        o.connect(g).connect(ac.destination); o.start(m); o.stop(m + 0.45);
+      });
+    } catch (e) { /* abaikan */ }
+  };
+  const gambarVolume = () => { $('#oVolume').textContent = $('#fVolume').value + '%'; };
+  $('#fVolume').addEventListener('input', gambarVolume);
+  $('#bUjiBunyi').onclick = () => bunyiKeluar(Number($('#fVolume').value));
+
+  // Tutup aplikasi selalu lewat konfirmasi (tombol, Alt+F4, atau web).
+  const bukaKonfirmasiKeluar = () => { $('#mKeluar').classList.add('buka'); setTimeout(() => $('#bBatalKeluar').focus(), 30); };
+  const tutupKonfirmasiKeluar = () => $('#mKeluar').classList.remove('buka');
+  $('#bKeluar').onclick = bukaKonfirmasiKeluar;
+  $('#bBatalKeluar').onclick = tutupKonfirmasiKeluar;
+  $('#bYaKeluar').onclick = () => { tutupKonfirmasiKeluar(); kirim({ aksi: 'keluar_beranda' }); };
 
   // ------------------------------------------------------------------ pesan dari aplikasi
   window.ExamBro.dengar((o) => {
@@ -1464,6 +1539,8 @@
         $('.x', el).textContent = o.pesan;
         break;
       }
+      case 'konfirmasi_keluar': bukaKonfirmasiKeluar(); break;
+      case 'pamit': bunyiKeluar(o.volume); toast('Menutup aplikasi…'); break;
       case 'mulai_gagal':
         $('#galatMulai').textContent = o.pesan;
         $('#bMulai').lastChild.textContent = 'MULAI UJIAN';
@@ -1547,6 +1624,7 @@
   });
 
   addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('#mKeluar').classList.contains('buka')) { tutupKonfirmasiKeluar(); return; }
     if (e.key === 'Escape' && $('#mAtur').classList.contains('buka') && !$('#mSandi').classList.contains('buka')) tutupAtur();
     if (e.key === 'Enter' && document.activeElement === document.body && tahap === 3) mulai();
   });

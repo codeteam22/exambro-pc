@@ -91,8 +91,22 @@ type Konfig struct {
 	TutupAplikasiTerlarang bool     `json:"tutup_aplikasi_terlarang"`
 	AplikasiTerlarang      []string `json:"aplikasi_terlarang"`
 	BlokirSalinTempel      bool     `json:"blokir_salin_tempel"`
-	// IzinkanKamera: web ujian boleh memakai kamera & mikrofon.
+	// IzinkanKamera: web ujian boleh memakai kamera.
 	IzinkanKamera bool `json:"izinkan_kamera"`
+	// IzinkanMikrofon: web ujian boleh memakai mikrofon (soal lisan).
+	IzinkanMikrofon bool `json:"izinkan_mikrofon"`
+	// IzinkanSuara: halaman ujian boleh bersuara (mati = dibisukan).
+	IzinkanSuara bool `json:"izinkan_suara"`
+	// IzinkanBluetooth: mati = ujian ditolak bila Bluetooth menyala dan
+	// menyalakannya saat ujian dicatat sebagai pelanggaran.
+	IzinkanBluetooth bool `json:"izinkan_bluetooth"`
+	// ModeWiFi (lihat DaftarModeWiFi): bebas, kabel (WiFi ditolak), atau ssid
+	// (hanya nama WiFi di WiFiDiizinkan; kabel LAN tetap boleh).
+	ModeWiFi      string   `json:"mode_wifi"`
+	WiFiDiizinkan []string `json:"wifi_diizinkan"`
+	// SuaraKeluar: bunyi saat aplikasi ditutup, VolumeKeluar 1–100.
+	SuaraKeluar  bool `json:"suara_keluar"`
+	VolumeKeluar int  `json:"volume_keluar"`
 	// WajibWebcam: pengawasan webcam — perangkat wajib punya webcam yang
 	// berfungsi, pratinjau kamera tampil selama ujian, dan kamera yang
 	// dicabut/diblokir dicatat sebagai pelanggaran. Mengaktifkan IzinkanKamera.
@@ -129,6 +143,9 @@ type Konfig struct {
 var DaftarTema = []string{"dinas", "zamrud", "marun", "kustom"}
 
 const TemaBawaan = "dinas"
+
+// DaftarModeWiFi izin WiFi; yang pertama bawaan.
+var DaftarModeWiFi = []string{"bebas", "kabel", "ssid"}
 
 // DaftarPola pola kepala layar; PolaBawaan dipakai bila kosong/tidak dikenal.
 var DaftarPola = []string{"guilloche", "kawung", "parang", "titik", "garis", "tanpa"}
@@ -213,6 +230,12 @@ func Bawaan() *Konfig {
 		TutupAplikasiTerlarang: true,
 		AplikasiTerlarang:      append([]string(nil), AplikasiTerlarangBawaan...),
 		IzinkanZoom:            true,
+		IzinkanSuara:           true,
+		IzinkanBluetooth:       true,
+		ModeWiFi:               "bebas",
+		WiFiDiizinkan:          []string{},
+		SuaraKeluar:            true,
+		VolumeKeluar:           70,
 		// "exambro" ada di daftar User-Agent bawaan Proteksi Exambro lamtim CBT.
 		UserAgentTambahan: "UjianOnlinePC exambro",
 		PeriksaPembaruan:  true,
@@ -335,6 +358,20 @@ func (k *Konfig) rapikan() {
 		k.IzinkanKamera = true
 	}
 	k.BateraiMin = max(0, min(90, k.BateraiMin))
+	if !slices.Contains(DaftarModeWiFi, k.ModeWiFi) {
+		k.ModeWiFi = DaftarModeWiFi[0]
+	}
+	var ssid []string
+	for _, s := range k.WiFiDiizinkan {
+		if s = strings.TrimSpace(s); s != "" && len(s) <= 32 && !slices.Contains(ssid, s) && len(ssid) < 20 {
+			ssid = append(ssid, s)
+		}
+	}
+	k.WiFiDiizinkan = ssid
+	if k.WiFiDiizinkan == nil {
+		k.WiFiDiizinkan = []string{}
+	}
+	k.VolumeKeluar = max(1, min(100, k.VolumeKeluar))
 	if !slices.Contains(DaftarTema, k.Tema) {
 		k.Tema = TemaBawaan
 	}

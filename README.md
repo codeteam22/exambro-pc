@@ -13,10 +13,12 @@ pelanggaran dicatat; aplikasi memperbarui dirinya sendiri dari **rilis GitHub pu
 
 | Kelompok | Fitur |
 |---|---|
-| Alur siswa | 3 tahap seperti ujian berbasis komputer pemerintah: **1. Pemeriksaan perangkat** (OS, mesin peramban, prosesor, RAM, ruang disk, jaringan, jam komputer vs jam server, resolusi layar, monitor, daya/baterai, webcam, remote desktop, mesin virtual, hak akses, aplikasi terlarang) → **2. Tata tertib** (wajib disetujui) → **3. Masuk ujian** (pilih server + tes koneksi). Nomor komputer & IP tampil di pojok kanan atas |
+| Alur siswa | 3 tahap seperti ujian berbasis komputer pemerintah: **1. Pemeriksaan perangkat** (OS, mesin peramban, prosesor, RAM, ruang disk, jaringan, jam komputer vs jam server, resolusi layar, monitor, daya/baterai, webcam, Bluetooth, WiFi, remote desktop, mesin virtual, hak akses, aplikasi terlarang) → **2. Tata tertib** (wajib disetujui) → **3. Masuk ujian** (pilih server + tes koneksi). Nomor komputer & IP tampil di pojok kanan atas |
 | Server CBT Ujian Online | Tombol **Cek** di Pengaturan → Server ujian mendeteksi server CBT Ujian Online (`/api/app-mode/check`) lalu **langsung mengisi** alamat login (`/cbtexam`), nama aplikasi, nama sekolah, nama ujian, logo, pengumuman, baterai minimum dari setelan *Aplikasi Android* di server · **kode keluar** yang diatur admin dipakai juga di PC (diperbarui tiap ujian dimulai) · status Proteksi Exambro (User-Agent diterima/ditolak) |
 | Server | `https://` maupun `http://`; alamat tanpa awalan dicoba HTTPS dulu lalu HTTP · opsi terima sertifikat HTTPS buatan sendiri (server LAN self-signed) |
-| Webcam | Mati / Izinkan (web ujian boleh pakai kamera & mikrofon) / **Wajib (pengawasan)**: webcam diperiksa sebelum ujian, video tampil di pojok layar selama ujian, webcam dicabut atau lensa ditutup → pelanggaran |
+| Webcam | Mati / Izinkan (web ujian boleh pakai kamera) / **Wajib (pengawasan)**: webcam diperiksa sebelum ujian, video tampil di pojok layar selama ujian, webcam dicabut atau lensa ditutup → pelanggaran |
+| Perangkat & suara | Pengaturan → **Perangkat & suara**: **Izinkan suara halaman ujian** (mati = halaman ujian dibisukan selama ujian) · **Izinkan mikrofon** (terpisah dari webcam) · **Izinkan Bluetooth** (mati = ujian tidak bisa dimulai bila Bluetooth menyala; menyalakannya saat ujian = pelanggaran) · **WiFi**: Bebas / **Wajib kabel LAN** (tersambung WiFi = ditolak) / **Hanya WiFi tertentu** (daftar nama WiFi; kabel LAN tetap boleh). Di Windows 11 terbaru nama WiFi baru terbaca bila *Izinkan aplikasi desktop mengakses lokasi* dinyalakan |
+| Keluar aplikasi | Menutup aplikasi **selalu dikonfirmasi** (tombol Tutup aplikasi, Alt+F4/tombol jendela di beranda, `ExamBro.keluar()`) · **bunyi keluar aplikasi** (bisa dimatikan) dengan **volume** 1–100% dan tombol *Uji bunyi*, sebagai tanda bagi pengawas |
 | Monitor & layar | Ukuran layar bebas (tampilan responsif, tidak ada batas resolusi) · **Izinkan 2 monitor atau lebih**: monitor tambahan digelapkan selama ujian · bila mati (bawaan), monitor kedua wajib dilepas dan memasangnya saat ujian = pelanggaran |
 | Tangkapan layar | **Izinkan tangkapan layar** bisa dinyalakan/dimatikan pengawas: Mati (bawaan) = PrintScreen diblokir, alat screenshot ditutup, layar ujian hitam di rekaman · Nyala = PrintScreen, Snipping Tool, Lightshot dsb. boleh dipakai |
 | Cadangan pengaturan | Ekspor semua pengaturan ke berkas `.json` dan impor kembali (di PC lain, atau setelah pasang ulang) |
@@ -39,7 +41,7 @@ pelanggaran dicatat; aplikasi memperbarui dirinya sendiri dari **rilis GitHub pu
 1. Unduh `UjianOnline_windows_amd64.exe` (atau `_386` untuk Windows 32-bit), simpan ke flashdisk sebagai
    `UjianOnline.exe`, lalu jalankan.
 2. Buka **Pengaturan pengawas** (kanan bawah) → buat **sandi pengawas**, isi **Server ujian**,
-   atur **Keamanan**, **Webcam**, dan **Tampilan** → **Simpan pengaturan**. `config.json` tersimpan di flashdisk.
+   atur **Keamanan**, **Webcam**, **Perangkat & suara**, dan **Tampilan** → **Simpan pengaturan**. `config.json` tersimpan di flashdisk.
 3. Di setiap PC lab: jalankan `UjianOnline.exe` dari flashdisk → **Pengaturan pengawas → Pasang di komputer →
    Pasang ke komputer ini**. Aplikasi + pengaturan + sandi disalin ke `C:\UjianOnline`, pintasan dibuat di
    Desktop & menu Start, lalu aplikasi terbuka dari sana. Flashdisk boleh dicabut.
@@ -80,7 +82,7 @@ Skrip berikut tersedia di setiap halaman ujian:
 if (window.ExamBro) {
   ExamBro.versi;     // "1.2.0"
   ExamBro.platform;  // "windows" | "linux"
-  ExamBro.keluar();  // tutup aplikasi (tanpa sandi bila "Web ujian boleh menutup aplikasi" dicentang)
+  ExamBro.keluar();  // tutup aplikasi setelah konfirmasi (tanpa sandi bila "Web ujian boleh menutup aplikasi" dicentang)
 }
 // pelanggaran yang terdeteksi aplikasi
 addEventListener('exambro:pelanggaran', (e) => {
@@ -169,6 +171,8 @@ cocok dengan rilis GitHub. Build versi `0.0.0-dev` tetap memeriksa pembaruan (da
   pengawasan tetap tampil di beranda. Di Windows, server `http://` harus terdaftar di *Server ujian*.
 - Linux: penguncian keyboard memakai *grab* X11; di Wayland sebagian pintasan sistem tetap aktif dan tidak ada
   anti-screenshot. Linux cocok untuk lab yang dikelola, Windows untuk penguncian penuh.
+- Bluetooth & WiFi diperiksa dari status radio komputer: dongle/perangkat yang tidak dikenali Windows tidak
+  terdeteksi. Hotspot HP yang dinamai sama dengan WiFi sekolah tetap lolos mode *Hanya WiFi tertentu*.
 
 ## Struktur
 

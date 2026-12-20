@@ -19,6 +19,7 @@ static int sudah_lapor = 0;
 static int monitor_lapor = 0;
 static guint timer_jaga = 0;
 static int izin_kamera = 0;
+static int izin_mikrofon = 0;
 static int izin_ss = 0;
 
 int ex_init(void) { return gtk_init_check(NULL, NULL) ? 1 : 0; }
@@ -100,8 +101,16 @@ static gboolean on_menu(WebKitWebView *w, WebKitContextMenu *m, GdkEvent *e, Web
 }
 
 static gboolean on_izin(WebKitWebView *w, WebKitPermissionRequest *r, gpointer u) {
-    if (izin_kamera && WEBKIT_IS_USER_MEDIA_PERMISSION_REQUEST(r)) webkit_permission_request_allow(r);
-    else webkit_permission_request_deny(r);
+    if (WEBKIT_IS_USER_MEDIA_PERMISSION_REQUEST(r)) {
+        WebKitUserMediaPermissionRequest *m = WEBKIT_USER_MEDIA_PERMISSION_REQUEST(r);
+        int video = webkit_user_media_permission_is_for_video_device(m);
+        int audio = webkit_user_media_permission_is_for_audio_device(m);
+        if ((video || audio) && (!video || izin_kamera) && (!audio || izin_mikrofon)) {
+            webkit_permission_request_allow(r);
+            return TRUE;
+        }
+    }
+    webkit_permission_request_deny(r);
     return TRUE;
 }
 
@@ -119,8 +128,9 @@ static gboolean on_tombol(GtkWidget *w, GdkEventKey *e, gpointer u) {
 
 static void *jendela_baru(WebKitWebView *w, WebKitNavigationAction *a, gpointer u) { return NULL; }
 
-void ex_buat(const char *judul, const char *ua_tambahan, int devtools, int zoom, int kamera, int abaikan_tls, const char *folder_data, const char *skrip_awal) {
+void ex_buat(const char *judul, const char *ua_tambahan, int devtools, int zoom, int kamera, int mikrofon, int abaikan_tls, const char *folder_data, const char *skrip_awal) {
     izin_kamera = kamera;
+    izin_mikrofon = mikrofon;
     jendela = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(GTK_WINDOW(jendela), judul);
     gtk_window_set_decorated(GTK_WINDOW(jendela), FALSE);
@@ -150,7 +160,7 @@ void ex_buat(const char *judul, const char *ua_tambahan, int devtools, int zoom,
     webkit_settings_set_javascript_can_open_windows_automatically(st, FALSE);
     webkit_settings_set_enable_write_console_messages_to_stdout(st, devtools);
     webkit_settings_set_media_playback_requires_user_gesture(st, FALSE);
-    webkit_settings_set_enable_media_stream(st, kamera ? TRUE : FALSE);
+    webkit_settings_set_enable_media_stream(st, (kamera || mikrofon) ? TRUE : FALSE);
     if (ua_tambahan && *ua_tambahan) {
         const char *ua = webkit_settings_get_user_agent(st);
         char *gabung = g_strdup_printf("%s %s", ua, ua_tambahan);
@@ -211,6 +221,10 @@ int ex_jumlah_monitor(void) {
 void ex_bersihkan_clipboard(void) {
     gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD), "", 0);
     gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_PRIMARY), "", 0);
+}
+
+void ex_bisukan(int bisu) {
+    if (wv) webkit_web_view_set_is_muted(wv, bisu ? TRUE : FALSE);
 }
 
 void ex_fokus(void) {

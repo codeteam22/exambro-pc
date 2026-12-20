@@ -145,6 +145,12 @@
         <div class="galat g-keluar"></div>
         <div class="aksi"><button class="kedua t-batal">Batal</button><button class="utama t-keluar">Keluar</button></div>
       </div></div>
+      <div class="layar l-yakin"><div class="kartu">
+        <div class="simbol">${ikon.keluar}</div>
+        <h2>Tutup aplikasi ujian?</h2>
+        <p>Pastikan jawaban sudah tersimpan sebelum keluar.</p>
+        <div class="aksi"><button class="kedua t-yakin-batal">Batal</button><button class="utama t-yakin">Ya, keluar</button></div>
+      </div></div>
       <div class="layar l-rumah"><div class="kartu">
         <div class="simbol">${ikon.rumah}</div>
         <h2>Kembali ke halaman awal ujian?</h2>
@@ -166,6 +172,10 @@
     elToast = q('.toast'); layarKeluar = q('.l-keluar'); layarKunci = q('.l-kunci');
 
     q('.b-muat').onclick = () => location.reload();
+    const layarYakin = q('.l-yakin');
+    q('.t-yakin-batal').onclick = () => layarYakin.classList.remove('buka');
+    q('.t-yakin').onclick = () => { layarYakin.classList.remove('buka'); kirim({ aksi: 'keluar_web', yakin: true }); };
+    layarYakin.onkeydown = (e) => { if (e.key === 'Escape') layarYakin.classList.remove('buka'); };
     const layarRumah = q('.l-rumah');
     q('.b-rumah').onclick = () => { layarRumah.classList.add('buka'); setTimeout(() => q('.t-rumah-batal').focus(), 30); };
     q('.t-rumah-batal').onclick = () => layarRumah.classList.remove('buka');
@@ -203,6 +213,28 @@
     layarKeluar.classList.add('buka');
     akar.querySelector('.g-keluar').textContent = pesan || '';
     setTimeout(() => akar.querySelector('.i-keluar').focus(), 30);
+  };
+
+  const bukaYakin = () => {
+    pasang();
+    akar.querySelector('.l-yakin').classList.add('buka');
+    setTimeout(() => akar.querySelector('.t-yakin-batal').focus(), 30);
+  };
+
+  // Bunyi keluar aplikasi: tiga nada turun (~0,8 detik), volume 1–100.
+  const bunyiKeluar = (volume) => {
+    try {
+      const ac = new (window.AudioContext || window.webkitAudioContext)();
+      const puncak = Math.max(0.01, Math.min(1, (volume || 70) / 100)) * 0.5;
+      [[784, 0], [587.33, 0.18], [392, 0.36]].forEach(([f, t]) => {
+        const o = ac.createOscillator(), g = ac.createGain(), m = ac.currentTime + t;
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, m);
+        g.gain.exponentialRampToValueAtTime(puncak, m + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, m + 0.42);
+        o.connect(g).connect(ac.destination); o.start(m); o.stop(m + 0.45);
+      });
+    } catch (e) { /* abaikan */ }
   };
 
   const toast = (pesan, tipe) => {
@@ -318,6 +350,8 @@
         if (!o.ok) bukaKeluar(o.pesan || 'Sandi salah.');
         break;
       case 'minta_sandi_keluar': bukaKeluar(o.pesan); break;
+      case 'konfirmasi_keluar': bukaYakin(); break;
+      case 'pamit': bunyiKeluar(o.volume); break;
     }
   });
 

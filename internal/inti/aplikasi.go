@@ -73,6 +73,7 @@ type Aplikasi struct {
 	pesanKunci    string
 	appDilapor    map[string]bool
 	hentiPantau   chan struct{}
+	pamitan       bool // aplikasi sedang ditutup (bunyi keluar diputar)
 	tolakTerakhir time.Time
 
 	pembaru *pembaruan.Pembaru
@@ -208,6 +209,7 @@ func Jalankan() int {
 		DevTools:          a.k.ModePengembang,
 		IzinkanZoom:       a.k.IzinkanZoom,
 		IzinkanKamera:     a.k.IzinkanKamera,
+		IzinkanMikrofon:   a.k.IzinkanMikrofon,
 		AsalAman:          asalHTTP(a.k.Server),
 		AbaikanSertifikat: a.k.AbaikanSertifikat,
 		FolderData:        filepath.Join(dataDir, "peramban"),
@@ -288,7 +290,7 @@ func (a *Aplikasi) penanganan() jendela.Penanganan {
 			if a.modeUjian {
 				a.kirim(map[string]any{"jenis": "minta_sandi_keluar"})
 			} else {
-				a.keluarAplikasi()
+				a.kirim(map[string]any{"jenis": "konfirmasi_keluar"})
 			}
 		},
 	}
@@ -323,6 +325,8 @@ type pesanMasuk struct {
 	HapusSandiKeluar bool   `json:"hapus_sandi_keluar"`
 	SandiDaruratBaru string `json:"sandi_darurat_baru"`
 	ResetDarurat     bool   `json:"reset_darurat"`
+	// Yakin: pengguna sudah menekan tombol konfirmasi keluar.
+	Yakin bool `json:"yakin"`
 }
 
 type statusKamera struct {
@@ -445,30 +449,32 @@ func (a *Aplikasi) terimaPesan(sumber, isi string) {
 		if bolehBeranda {
 			a.pasangKomputer(m.Sandi)
 		}
-	case "keluar_beranda":
+	case "keluar_beranda": // dikirim beranda setelah tombol konfirmasi ditekan
 		if bolehBeranda {
-			a.keluarAplikasi()
+			a.pamit()
 		}
 	case "keluar":
 		if !a.modeUjian {
 			if bolehBeranda {
-				a.keluarAplikasi()
+				a.pamit()
 			}
 			return
 		}
 		if ok, pesan := a.cekKeluar(m.Sandi); ok {
 			log.Printf("keluar ujian dengan sandi keluar (pelanggaran total %d)", a.totalLanggar)
-			a.keluarAplikasi()
+			a.pamit()
 		} else {
 			a.kirim(map[string]any{"jenis": "keluar", "ok": false, "pesan": pesan})
 		}
 	case "keluar_web":
 		switch {
+		case (a.modeUjian && a.k.IzinkanKeluarDariWeb && !lokal || !a.modeUjian && beranda) && !m.Yakin:
+			a.kirim(map[string]any{"jenis": "konfirmasi_keluar"})
 		case a.modeUjian && a.k.IzinkanKeluarDariWeb && !lokal:
 			log.Printf("keluar ujian atas permintaan web %s (pelanggaran total %d)", sumber, a.totalLanggar)
-			a.keluarAplikasi()
+			a.pamit()
 		case !a.modeUjian && beranda:
-			a.keluarAplikasi()
+			a.pamit()
 		default:
 			a.kirim(map[string]any{"jenis": "minta_sandi_keluar"})
 		}
@@ -675,6 +681,10 @@ func hitungPemeriksaan(k *konfig.Konfig, uji infoUji) hasilCek {
 	} else {
 		tambah("jaringan", "Jaringan", "peringatan", "Tidak terhubung ke jaringan. Periksa kabel LAN atau Wi-Fi.")
 	}
+	if k.ModeWiFi != "bebas" {
+		st, d := nilaiWiFi(k.ModeWiFi, k.WiFiDiizinkan, sistem.WiFi())
+		tambah("wifi", "WiFi", st, d)
+	}
 
 	if selisih, ok := jamServer(k, uji.klien); ok {
 		menit := int(selisih.Abs().Minutes())
@@ -732,6 +742,23 @@ func hitungPemeriksaan(k *konfig.Konfig, uji infoUji) hasilCek {
 		tambah("kamera", "Webcam", "gagal", "Wajib — "+uji.kamera.Detail)
 	}
 
+	ada, nyala, errBT := sistem.Bluetooth()
+	switch {
+	case errBT != nil && !k.IzinkanBluetooth:
+		tambah("bluetooth", "Bluetooth", "peringatan", "Status Bluetooth tidak terbaca — pastikan Bluetooth mati")
+	case errBT != nil || !ada && k.IzinkanBluetooth:
+	case !ada:
+		tambah("bluetooth", "Bluetooth", "ok", "Komputer tanpa Bluetooth")
+	case k.IzinkanBluetooth:
+		tambah("bluetooth", "Bluetooth", "ok", "Diizinkan pengawas — "+map[bool]string{true: "menyala", false: "mati"}[nyala])
+	case nyala:
+		tambah("bluetooth", "Bluetooth", "gagal", "Menyala — matikan Bluetooth (dilarang pengawas selama ujian)")
+	default:
+		tambah("bluetooth", "Bluetooth", "ok", "Mati — sesuai aturan pengawas")
+	}
+	izin := map[bool]string{true: "diizinkan", false: "dimatikan"}
+	tambah("suara", "Suara & mikrofon", "ok", "Suara halaman ujian "+izin[k.IzinkanSuara]+" · mikrofon "+izin[k.IzinkanMikrofon])
+
 	if sistem.SesiRemote() {
 		tambah("remote", "Akses jarak jauh", tingkat(k.TolakRemoteDesktop), "Aplikasi dijalankan lewat Remote Desktop")
 	} else {
@@ -788,6 +815,39 @@ func hitungPemeriksaan(k *konfig.Konfig, uji infoUji) hasilCek {
 		}
 	}
 	return h
+}
+
+// nilaiWiFi menilai sambungan WiFi terhadap aturan pengawas (status, detail).
+func nilaiWiFi(mode string, izin []string, w sistem.InfoWiFi) (string, string) {
+	if !w.Tersambung {
+		if mode == "kabel" {
+			return "ok", "Tidak memakai WiFi — sesuai aturan kabel LAN"
+		}
+		return "ok", "Tidak memakai WiFi"
+	}
+	nama := ""
+	if w.SSID != "" {
+		nama = " \"" + w.SSID + "\""
+	}
+	switch mode {
+	case "kabel":
+		return "gagal", "Tersambung ke WiFi" + nama + " — pengawas mewajibkan kabel LAN. Putuskan WiFi lalu pasang kabel LAN."
+	case "ssid":
+		daftar := strings.Join(izin, ", ")
+		if daftar == "" {
+			daftar = "(belum diisi pengawas)"
+		}
+		if !w.SSIDTerbaca {
+			return "gagal", "Nama WiFi tidak terbaca. Di Windows buka Pengaturan → Privasi & keamanan → Lokasi, nyalakan \"Izinkan aplikasi desktop mengakses lokasi\", lalu periksa ulang."
+		}
+		for _, s := range izin {
+			if strings.EqualFold(strings.TrimSpace(s), w.SSID) {
+				return "ok", "Tersambung ke WiFi" + nama + " — diizinkan pengawas"
+			}
+		}
+		return "gagal", "WiFi" + nama + " tidak diizinkan pengawas — sambungkan ke: " + daftar
+	}
+	return "ok", "Tersambung ke WiFi" + nama
 }
 
 func mesinLabel(tetap bool, v string) string {
@@ -894,6 +954,7 @@ func (a *Aplikasi) mulaiDengan(raw, u string) {
 		}
 	}
 	a.modeUjian = true
+	a.j.Bisukan(!k.IzinkanSuara)
 	a.urlUjian, a.urlTerakhir = u, u
 	a.hostUjian = konfig.HostDari(u)
 	a.perbaruiKodeKeluar(u)
@@ -919,14 +980,34 @@ func (a *Aplikasi) mulaiPantau(k *konfig.Konfig) {
 	henti := make(chan struct{})
 	a.hentiPantau = henti
 	daftar, tutup := k.DaftarTerlarang(), k.TutupAplikasiTerlarang
+	cekBT, modeWiFi, izinWiFi := !k.IzinkanBluetooth, k.ModeWiFi, k.WiFiDiizinkan
 	go func() {
 		t := time.NewTicker(2 * time.Second)
 		defer t.Stop()
+		var putaran int
+		var langgarBT, langgarWiFi bool // dilaporkan sekali per kejadian
 		for {
 			select {
 			case <-henti:
 				return
 			case <-t.C:
+			}
+			if putaran++; putaran%2 == 0 {
+				if cekBT {
+					if _, nyala, err := sistem.Bluetooth(); err == nil {
+						if nyala && !langgarBT {
+							a.j.Kirim(func() { a.langgar("bluetooth", "Bluetooth dinyalakan") })
+						}
+						langgarBT = nyala
+					}
+				}
+				if modeWiFi != "bebas" {
+					st, d := nilaiWiFi(modeWiFi, izinWiFi, sistem.WiFi())
+					if st == "gagal" && !langgarWiFi {
+						a.j.Kirim(func() { a.langgar("wifi", d) })
+					}
+					langgarWiFi = st == "gagal"
+				}
 			}
 			ditemukan := sistem.CariTerlarang(daftar)
 			if len(ditemukan) == 0 {
@@ -971,6 +1052,10 @@ func (a *Aplikasi) langgar(jenis, detail string) {
 		pesan = "Pelanggaran: aplikasi terlarang dibuka (" + detail + ")."
 	case "kamera":
 		pesan = "Pelanggaran: webcam terputus atau tertutup. Pastikan webcam menyala."
+	case "bluetooth":
+		pesan = "Pelanggaran: Bluetooth dinyalakan. Matikan Bluetooth."
+	case "wifi":
+		pesan = "Pelanggaran: sambungan WiFi tidak diizinkan. " + detail
 	default:
 		pesan = "Pelanggaran: " + detail
 	}
@@ -1016,6 +1101,22 @@ func (a *Aplikasi) cekDengan(s, nama string, cocok func(string) bool) (bool, str
 		return false, "Sandi salah 5 kali. Tunggu 60 detik."
 	}
 	return false, "Sandi salah."
+}
+
+// pamit menutup aplikasi atas permintaan pengguna (sesudah konfirmasi atau
+// sandi keluar): bunyi keluar diputar dulu di halaman bila diatur pengawas.
+func (a *Aplikasi) pamit() {
+	if a.pamitan {
+		return
+	}
+	a.pamitan = true
+	if !a.k.SuaraKeluar {
+		a.keluarAplikasi()
+		return
+	}
+	a.j.Bisukan(false)
+	a.kirim(map[string]any{"jenis": "pamit", "volume": a.k.VolumeKeluar})
+	time.AfterFunc(900*time.Millisecond, func() { a.j.Kirim(a.keluarAplikasi) })
 }
 
 func (a *Aplikasi) keluarAplikasi() {
@@ -1141,6 +1242,9 @@ func (a *Aplikasi) bangunKonfig(raw json.RawMessage) (*konfig.Konfig, string) {
 	}
 	if baru.WajibWebcam {
 		baru.IzinkanKamera = true
+	}
+	if baru.ModeWiFi == "ssid" && !slices.ContainsFunc(baru.WiFiDiizinkan, func(s string) bool { return strings.TrimSpace(s) != "" }) {
+		return nil, "Isi minimal satu nama WiFi yang diizinkan (Pengaturan → Perangkat & suara)."
 	}
 	return baru, ""
 }

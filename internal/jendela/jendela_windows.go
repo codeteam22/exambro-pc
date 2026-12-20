@@ -131,13 +131,13 @@ func (j *Jendela) pasangPeramban() error {
 	cr.BrowserPath = j.opsi.FolderMesin
 	cr.Debug = j.opsi.DevTools
 	cr.AdditionalBrowserArgs = []string{
-		"--autoplay-policy=no-user-gesture-required", // soal listening
+		"--autoplay-policy=no-user-gesture-required", // soal listening + bunyi keluar aplikasi
 		"--disable-features=msSmartScreenProtection,msEdgeTranslate",
 	}
 	if j.opsi.AbaikanSertifikat {
 		cr.AdditionalBrowserArgs = append(cr.AdditionalBrowserArgs, "--ignore-certificate-errors")
 	}
-	if j.opsi.IzinkanKamera && len(j.opsi.AsalAman) > 0 {
+	if (j.opsi.IzinkanKamera || j.opsi.IzinkanMikrofon) && len(j.opsi.AsalAman) > 0 {
 		// getUserMedia hanya jalan di konteks aman; server CBT LAN biasanya http://.
 		cr.AdditionalBrowserArgs = append(cr.AdditionalBrowserArgs,
 			"--unsafely-treat-insecure-origin-as-secure="+strings.Join(j.opsi.AsalAman, ","))
@@ -226,8 +226,12 @@ func (j *Jendela) pasangPeramban() error {
 	if j.opsi.IzinkanKamera {
 		kamera = edge.CoreWebView2PermissionStateAllow
 	}
+	mikrofon := edge.CoreWebView2PermissionStateDeny
+	if j.opsi.IzinkanMikrofon {
+		mikrofon = edge.CoreWebView2PermissionStateAllow
+	}
 	cr.SetPermission(edge.CoreWebView2PermissionKindCamera, kamera)
-	cr.SetPermission(edge.CoreWebView2PermissionKindMicrophone, kamera)
+	cr.SetPermission(edge.CoreWebView2PermissionKindMicrophone, mikrofon)
 
 	// Sesi login lama (siswa sebelumnya di PC lab yang sama) dibuang.
 	if cm, err := cr.GetCookieManager(); err == nil && cm != nil {
@@ -274,6 +278,16 @@ func (j *Jendela) Navigasi(u string) { j.aman(func() { j.cr.Navigate(u) }) }
 
 // Eval menjalankan JavaScript di halaman aktif.
 func (j *Jendela) Eval(js string) { j.aman(func() { j.cr.Eval(js) }) }
+
+// Bisukan membisukan/menyalakan suara halaman (ICoreWebView2_8.IsMuted).
+func (j *Jendela) Bisukan(bisu bool) {
+	if j.wv == nil || !j.siap {
+		return
+	}
+	if err := aturBisu(uintptr(unsafe.Pointer(j.wv)), bisu); err != nil {
+		log.Printf("bisukan suara: %v", err)
+	}
+}
 
 // Fokus memindahkan fokus keyboard ke halaman.
 func (j *Jendela) Fokus() { j.aman(func() { j.cr.Focus() }) }

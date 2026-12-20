@@ -13,6 +13,7 @@ package jendela
 //	ICoreWebView2_2..._4 : 75 add_DownloadStarting (ICoreWebView2_4)
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"syscall"
@@ -138,6 +139,37 @@ func (j *Jendela) pasangEventTambahan(wv uintptr) {
 			}
 		})
 	}
+}
+
+// IID_ICoreWebView2_8 {E9632730-6E1E-43AB-B7B8-7B2C9E62E094}: suara halaman.
+var iidCoreWebView2_8 = windows.GUID{
+	Data1: 0xE9632730, Data2: 0x6E1E, Data3: 0x43AB,
+	Data4: [8]byte{0xB7, 0xB8, 0x7B, 0x2C, 0x9E, 0x62, 0xE0, 0x94},
+}
+
+const (
+	idxGetIsMuted = 83 // ICoreWebView2_8
+	idxPutIsMuted = 84
+)
+
+// aturBisu mengatur IsMuted dan memastikan nilainya benar-benar berubah.
+func aturBisu(wv uintptr, bisu bool) error {
+	var wv8 uintptr
+	if hr := comCall(wv, 0, uintptr(unsafe.Pointer(&iidCoreWebView2_8)), uintptr(unsafe.Pointer(&wv8))); int32(hr) < 0 || wv8 == 0 {
+		return fmt.Errorf("ICoreWebView2_8 tidak tersedia (hr %#x)", hr)
+	}
+	defer comCall(wv8, 2) // Release
+	v := uintptr(0)
+	if bisu {
+		v = 1
+	}
+	if hr := comCall(wv8, idxPutIsMuted, v); int32(hr) < 0 {
+		return fmt.Errorf("put_IsMuted gagal (hr %#x)", hr)
+	}
+	if comBool(wv8, idxGetIsMuted) != bisu {
+		return errors.New("status bisu tidak berubah")
+	}
+	return nil
 }
 
 // IID_ICoreWebView2Settings2 {EE9A0F68-F46C-4E32-AC23-EF8CAC224D2A}

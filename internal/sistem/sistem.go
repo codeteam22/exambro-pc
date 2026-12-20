@@ -122,3 +122,10 @@ func Jaringan() (ip string, nama string) {
 	}
 	return "", ""
 }
+
+// InfoWiFi sambungan WiFi saat ini.
+type InfoWiFi struct {
+	Tersambung  bool
+	SSID        string // nama jaringan; kosong bila tidak terbaca
+	SSIDTerbaca bool
+}

@@ -18,6 +18,7 @@ type Opsi struct {
 	DevTools          bool
 	IzinkanZoom       bool
 	IzinkanKamera     bool
+	IzinkanMikrofon   bool
 	// AsalAman: asal http:// (misal server CBT di LAN) yang diperlakukan
 	// sebagai aman supaya web ujian boleh memakai kamera. Hanya Windows.
 	AsalAman []string
