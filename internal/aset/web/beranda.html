@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ujian Online</title>
+<style>
+  /* Token: biru dinas + garis emas, huruf papan nama (Bahnschrift) untuk
+     judul/angka, Segoe UI untuk isi, Cascadia Mono untuk alamat & IP. */
+  :root{
+    --dinas:#0F2B4C;--dinas-2:#173C68;--dinas-3:#E8EEF6;--emas:#C9972B;--emas-l:#F6EBD2;
+    --kertas:#F2F4F7;--putih:#fff;--tinta:#15212F;--redup:#5B6B7D;--samar:#8796A8;--garis:#D9E0E8;--garis-2:#EBEFF4;
+    --lulus:#1E7B4F;--lulus-l:#E3F3EA;--waspada:#9A5B06;--waspada-l:#FBF0DC;--gagal:#B3261E;--gagal-l:#FBE6E4;
+    --papan:"Bahnschrift","DIN Alternate","Roboto Condensed","DejaVu Sans Condensed","Segoe UI",sans-serif;
+    --isi:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Ubuntu","Cantarell",sans-serif;
+    --mono:"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace;
+    --r:12px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{font-family:var(--isi);font-size:14.5px;color:var(--tinta);background:var(--kertas);user-select:none;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
+  input,textarea{user-select:text}
+  svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  .sembunyi{display:none!important}
+  :focus-visible{outline:2.5px solid var(--emas);outline-offset:2px}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+  /* ---------------------------------------------------------- kepala */
+  .kepala{background:var(--dinas);color:#fff;display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:28px;padding:16px 36px;border-bottom:3px solid var(--emas)}
+  .lencana{display:flex;align-items:center;gap:14px;min-width:0}
+  .lencana .perisai{width:46px;height:46px;flex:none;color:var(--emas)}
+  .lencana .perisai svg{width:46px;height:46px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+  .lencana h1{margin:0;font-family:var(--papan);font-weight:600;font-size:22px;letter-spacing:.6px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lencana p{margin:2px 0 0;color:#B9C8DA;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .waktu{text-align:right;grid-column:3}
+  .waktu b{display:block;font-family:var(--papan);font-weight:400;font-size:30px;letter-spacing:1.5px;font-variant-numeric:tabular-nums;line-height:1}
+  .waktu span{color:#B9C8DA;font-size:12.5px}
+  .plat{grid-column:4;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-left:4px solid var(--emas);border-radius:8px;padding:8px 16px 8px 14px;min-width:190px}
+  .plat small{display:block;font-family:var(--papan);font-size:10.5px;letter-spacing:2px;color:var(--emas);text-transform:uppercase}
+  .plat b{display:block;font-family:var(--papan);font-weight:600;font-size:21px;letter-spacing:1px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .plat span{font-family:var(--mono);font-size:12px;color:#B9C8DA}
+
+  /* ---------------------------------------------------------- langkah */
+  .langkah{display:flex;align-items:center;justify-content:center;gap:0;padding:14px 36px 4px}
+  .lk{display:flex;align-items:center;gap:12px;background:none;border:0;padding:6px 10px;border-radius:10px;font:inherit;color:var(--samar);cursor:default}
+  .lk.bisa{cursor:pointer}.lk.bisa:hover{background:var(--dinas-3)}
+  .lk .no{width:34px;height:34px;border-radius:50%;border:2px solid var(--garis);display:flex;align-items:center;justify-content:center;font-family:var(--papan);font-size:16px;font-weight:600;color:var(--samar);background:var(--putih);transition:.2s}
+  .lk .no svg{width:17px;height:17px;stroke-width:3}
+  .lk .tx{text-align:left}
+  .lk .tx b{display:block;font-family:var(--papan);font-weight:600;font-size:15px;letter-spacing:.3px}
+  .lk .tx small{font-size:12px}
+  .lk.aktif{color:var(--tinta)}
+  .lk.aktif .no{background:var(--dinas);border-color:var(--dinas);color:#fff;box-shadow:0 0 0 4px var(--emas-l),0 0 0 5px var(--emas)}
+  .lk.selesai{color:var(--tinta)}
+  .lk.selesai .no{background:var(--lulus);border-color:var(--lulus);color:#fff}
+  .sambung{width:72px;height:2px;background:var(--garis);margin:0 6px}
+  .sambung.isi{background:var(--lulus)}
+
+  /* ---------------------------------------------------------- isi */
+  main{flex:1;overflow:auto;padding:10px 36px 20px}
+  .lebar{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+  .banner{display:flex;align-items:center;gap:14px;padding:12px 16px;border-radius:10px;font-size:14px;border:1px solid;background:var(--putih)}
+  .banner .isi{flex:1}
+  .banner.info{border-color:#BFD2EA;background:#EEF4FB;color:#14365E}
+  .banner.waspada{border-color:#EBCF97;background:var(--waspada-l);color:#5E3A05}
+  .banner.bahaya{border-color:#EDB7B2;background:var(--gagal-l);color:#7A1A14}
+  .progres{height:6px;background:rgba(0,0,0,.08);border-radius:9px;overflow:hidden;margin-top:7px}
+  .progres i{display:block;height:100%;width:0;background:var(--dinas-2);transition:width .25s}
+
+  .panel{background:var(--putih);border:1px solid var(--garis);border-radius:16px;box-shadow:0 1px 2px rgba(15,43,76,.04),0 10px 30px -12px rgba(15,43,76,.14)}
+  .tahap{display:none}.tahap.aktif{display:block;animation:masuk .25s ease-out}
+  @keyframes masuk{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .judul-tahap{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:24px 28px 18px;border-bottom:1px solid var(--garis-2)}
+  .judul-tahap h2{margin:0;font-family:var(--papan);font-weight:600;font-size:23px;letter-spacing:.3px}
+  .judul-tahap p{margin:4px 0 0;color:var(--redup)}
+  .kaki-tahap{display:flex;align-items:center;gap:10px;padding:16px 28px;border-top:1px solid var(--garis-2);background:#FAFBFC;border-radius:0 0 16px 16px}
+  .kaki-tahap .dorong{margin-left:auto}
+
+  /* tahap 1 — pemeriksaan */
+  .periksa{display:grid;grid-template-columns:300px 1fr}
+  .ringkas{padding:24px 28px;border-right:1px solid var(--garis-2);display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
+  .cakram{width:108px;height:108px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin-bottom:10px;position:relative;background:var(--dinas-3);color:var(--dinas)}
+  .cakram svg{width:46px;height:46px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+  .cakram.proses::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:4px solid transparent;border-top-color:var(--emas);border-right-color:var(--emas);animation:putar 1s linear infinite}
+  .cakram.lulus{background:var(--lulus-l);color:var(--lulus)}
+  .cakram.waspada{background:var(--waspada-l);color:var(--waspada)}
+  .cakram.gagal{background:var(--gagal-l);color:var(--gagal)}
+  @keyframes putar{to{transform:rotate(360deg)}}
+  .ringkas h3{margin:0;font-family:var(--papan);font-weight:600;font-size:21px}
+  .ringkas p{margin:0;color:var(--redup);font-size:13.5px;line-height:1.5}
+  .meter{width:100%;margin-top:14px}
+  .meter .bar{height:6px;border-radius:9px;background:var(--garis-2);overflow:hidden}
+  .meter .bar i{display:block;height:100%;width:0;background:var(--dinas);transition:width .15s}
+  .meter small{display:block;margin-top:6px;color:var(--samar);font-size:12px;font-variant-numeric:tabular-nums}
+  .kamera{width:100%;margin-top:16px;border-radius:10px;overflow:hidden;background:#0B1A2D;aspect-ratio:4/3;position:relative}
+  .kamera video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}
+  .kamera span{position:absolute;left:8px;top:8px;font-size:11px;font-family:var(--papan);letter-spacing:1px;background:rgba(0,0,0,.55);color:#fff;padding:2px 8px;border-radius:4px}
+  .kamera span::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#E5484D;margin-right:6px;vertical-align:1px}
+
+  .buku{list-style:none;margin:0;padding:4px 28px 8px}
+  .buku li{display:grid;grid-template-columns:28px 1fr auto;gap:14px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--garis)}
+  .buku li:last-child{border-bottom:0}
+  .buku .ik{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--garis-2);color:var(--samar)}
+  .buku .ik svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+  .buku b{display:block;font-weight:600;font-size:14.5px}
+  .buku small{display:block;color:var(--redup);font-size:12.5px;margin-top:1px;line-height:1.45}
+  .buku .cap{font-family:var(--papan);font-size:11px;letter-spacing:1.4px;text-transform:uppercase;padding:3px 9px;border-radius:5px;border:1px solid var(--garis);color:var(--samar)}
+  .buku li.tunggu{opacity:.45}
+  .buku li.tunggu .ik{animation:denyut 1s ease-in-out infinite}
+  @keyframes denyut{50%{opacity:.4}}
+  .buku li.ok .ik{background:var(--lulus-l);color:var(--lulus)} .buku li.ok .cap{color:var(--lulus);border-color:#B5DBC6;background:var(--lulus-l)}
+  .buku li.peringatan .ik{background:var(--waspada-l);color:var(--waspada)} .buku li.peringatan .cap{color:var(--waspada);border-color:#EBCF97;background:var(--waspada-l)}
+  .buku li.gagal .ik{background:var(--gagal-l);color:var(--gagal)} .buku li.gagal .cap{color:var(--gagal);border-color:#EDB7B2;background:var(--gagal-l)}
+  .buku li.muncul{animation:masuk .22s ease-out}
+
+  /* tahap 2 — tata tertib */
+  .tertib{padding:10px 28px 6px;counter-reset:pasal}
+  .tertib ol{list-style:none;margin:0;padding:0}
+  .tertib li{counter-increment:pasal;display:grid;grid-template-columns:40px 1fr;gap:12px;padding:13px 0;border-bottom:1px solid var(--garis-2);line-height:1.55}
+  .tertib li::before{content:counter(pasal);font-family:var(--papan);font-weight:600;font-size:18px;color:var(--dinas);width:32px;height:32px;border-radius:8px;background:var(--dinas-3);display:flex;align-items:center;justify-content:center}
+  .tertib li b{display:block}
+  .tertib li span{color:var(--redup);font-size:13.5px}
+  .setuju{display:flex;align-items:center;gap:12px;margin:16px 28px 22px;padding:14px 16px;border:1.5px solid var(--garis);border-radius:10px;cursor:pointer;font-weight:600}
+  .setuju:has(input:checked){border-color:var(--lulus);background:var(--lulus-l)}
+  .setuju input{width:20px;height:20px;accent-color:var(--lulus);margin:0}
+
+  /* tahap 3 — masuk ujian */
+  .masuk{padding:22px 28px 26px;display:grid;grid-template-columns:1fr 320px;gap:28px}
+  .daftar-server{display:flex;flex-direction:column;gap:10px}
+  .opsi{display:grid;grid-template-columns:20px 1fr;gap:14px;align-items:center;padding:15px 16px;border:1.5px solid var(--garis);border-radius:var(--r);cursor:pointer;transition:border-color .15s,background .15s}
+  .opsi:hover{border-color:#9FB4CF}
+  .opsi.pilih{border-color:var(--dinas);background:#F4F7FB;box-shadow:inset 4px 0 0 var(--emas)}
+  .opsi .bulat{width:20px;height:20px;border-radius:50%;border:2px solid #A9B6C6;display:flex;align-items:center;justify-content:center}
+  .opsi.pilih .bulat{border-color:var(--dinas)}
+  .opsi.pilih .bulat::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--dinas)}
+  .opsi b{display:block;font-size:15px}
+  .opsi small{display:block;font-family:var(--mono);font-size:12px;color:var(--redup);word-break:break-all;margin-top:2px}
+  .opsi input{width:100%;margin-top:8px}
+  .kosong{padding:26px;border:1.5px dashed #C2CCD8;border-radius:var(--r);color:var(--redup);text-align:center;line-height:1.6}
+  .sisi{border:1px solid var(--garis);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:12px;align-self:start;background:#FAFBFC}
+  .sisi h4{margin:0;font-family:var(--papan);font-weight:600;font-size:13px;letter-spacing:1.5px;text-transform:uppercase;color:var(--redup)}
+  .koneksi{display:flex;align-items:flex-start;gap:10px;font-size:13.5px;color:var(--redup);line-height:1.45}
+  .koneksi .t{width:10px;height:10px;border-radius:50%;background:#A9B6C6;margin-top:4px;flex:none}
+  .koneksi.ok .t{background:var(--lulus);box-shadow:0 0 0 4px var(--lulus-l)}.koneksi.ok{color:var(--lulus)}
+  .koneksi.gagal .t{background:var(--gagal);box-shadow:0 0 0 4px var(--gagal-l)}.koneksi.gagal{color:var(--gagal)}
+  .koneksi.cek .t{background:var(--emas);animation:denyut 1s infinite}
+  .tombol-mulai{height:58px;font-size:17px;width:100%;font-family:var(--papan);letter-spacing:.6px}
+  .galat{color:var(--gagal);font-size:13.5px;white-space:pre-line;line-height:1.5}
+  .galat:empty{display:none}
+  .catatan{font-size:12.5px;color:var(--redup);line-height:1.5;margin:0}
+
+  /* ---------------------------------------------------------- kaki */
+  footer{background:var(--putih);border-top:1px solid var(--garis);padding:10px 36px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;font-size:12.5px;color:var(--redup)}
+  footer .kiri{font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  footer .tengah{text-align:center;white-space:nowrap}
+  footer .tengah b{font-family:var(--papan);letter-spacing:1.5px;color:var(--dinas)}
+  footer .tengah .pita{display:inline-block;margin-left:8px;font-family:var(--papan);font-size:11px;letter-spacing:1.4px;color:var(--lulus);background:var(--lulus-l);border:1px solid #B5DBC6;padding:2px 8px;border-radius:4px;text-transform:uppercase;vertical-align:1px}
+  footer .kanan{display:flex;gap:8px;justify-content:flex-end}
+
+  /* ---------------------------------------------------------- tombol & isian */
+  button{font:inherit;font-weight:600;border:0;border-radius:9px;padding:10px 18px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background .15s,border-color .15s,color .15s}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .b-utama{background:var(--dinas);color:#fff}.b-utama:hover:not(:disabled){background:var(--dinas-2)}
+  .b-kedua{background:var(--putih);color:var(--tinta);border:1.5px solid var(--garis)}.b-kedua:hover:not(:disabled){border-color:#9FB4CF;background:#F7F9FB}
+  .b-hantu{background:none;color:var(--redup);padding:8px 12px}.b-hantu:hover{color:var(--tinta);background:var(--garis-2)}
+  .b-merah{background:var(--putih);color:var(--gagal);border:1.5px solid #EDB7B2}.b-merah:hover:not(:disabled){background:var(--gagal-l)}
+  .b-kecil{padding:7px 12px;font-size:13px}
+  input[type=text],input[type=password],input[type=number],input[type=url],textarea{font:inherit;font-size:14px;padding:10px 12px;border:1.5px solid #C6D0DC;border-radius:9px;outline:none;background:var(--putih);color:var(--tinta);width:100%}
+  input:focus,textarea:focus{border-color:var(--dinas-2);box-shadow:0 0 0 3px rgba(23,60,104,.14)}
+  textarea{resize:vertical;min-height:70px;font-family:var(--mono);font-size:13px}
+
+  /* ---------------------------------------------------------- dialog sandi */
+  .tirai{position:fixed;inset:0;background:rgba(8,22,40,.6);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;z-index:60}
+  .tirai.buka{display:flex}
+  .dialog{background:var(--putih);border-radius:14px;width:min(420px,92vw);box-shadow:0 30px 80px rgba(0,0,0,.35);overflow:hidden;border-top:4px solid var(--emas)}
+  .dialog .badan{padding:24px}
+  .dialog h3{margin:0 0 6px;font-family:var(--papan);font-weight:600;font-size:20px}
+  .dialog p{margin:0 0 16px;color:var(--redup);line-height:1.5}
+  .dialog .kaki{display:flex;gap:10px;justify-content:flex-end;padding:14px 24px;background:#FAFBFC;border-top:1px solid var(--garis-2)}
+  .dialog .galat{margin-top:8px}
+
+  /* ---------------------------------------------------------- pengaturan pengawas */
+  .atur{position:fixed;inset:0;z-index:50;background:var(--kertas);display:none;flex-direction:column}
+  .atur.buka{display:flex;animation:masuk .2s ease-out}
+  .atur-kepala{background:var(--dinas);color:#fff;display:flex;align-items:center;gap:14px;padding:14px 28px;border-bottom:3px solid var(--emas)}
+  .atur-kepala h2{margin:0;font-family:var(--papan);font-weight:600;font-size:20px;letter-spacing:.4px}
+  .atur-kepala p{margin:0;color:#B9C8DA;font-size:13px}
+  .atur-kepala .b-hantu{margin-left:auto;color:#D3DEEA}.atur-kepala .b-hantu:hover{background:rgba(255,255,255,.1);color:#fff}
+  .atur-isi{flex:1;display:grid;grid-template-columns:250px 1fr;min-height:0}
+  .atur-nav{background:var(--putih);border-right:1px solid var(--garis);padding:16px 12px;overflow:auto;display:flex;flex-direction:column;gap:2px}
+  .atur-nav button{justify-content:flex-start;gap:12px;background:none;color:var(--redup);font-weight:600;padding:11px 12px;border-radius:9px;text-align:left;width:100%}
+  .atur-nav button:hover{background:var(--garis-2);color:var(--tinta)}
+  .atur-nav button.aktif{background:var(--dinas-3);color:var(--dinas);box-shadow:inset 3px 0 0 var(--emas)}
+  .atur-nav .tanda{margin-left:auto;width:8px;height:8px;border-radius:50%;background:var(--gagal)}
+  .atur-nav hr{border:0;border-top:1px solid var(--garis-2);margin:8px 4px}
+  .atur-halaman{overflow:auto;padding:26px 36px 40px}
+  .bagian{display:none;max-width:780px}.bagian.aktif{display:block}
+  .bagian>h3{margin:0;font-family:var(--papan);font-weight:600;font-size:22px}
+  .bagian>p.ket{margin:4px 0 20px;color:var(--redup);line-height:1.55}
+  .kotak{background:var(--putih);border:1px solid var(--garis);border-radius:var(--r);padding:4px 20px;margin-bottom:16px}
+  .kotak>h4{margin:14px 0 2px;font-family:var(--papan);font-weight:600;font-size:12.5px;letter-spacing:1.5px;text-transform:uppercase;color:var(--dinas-2)}
+  .baris{display:grid;grid-template-columns:1fr 320px;gap:24px;align-items:center;padding:16px 0;border-bottom:1px solid var(--garis-2)}
+  .baris:last-child{border-bottom:0}
+  .baris.tumpuk{grid-template-columns:1fr;gap:10px}
+  .baris .lbl b{display:block;font-weight:600}
+  .baris .lbl small{display:block;color:var(--redup);font-size:13px;margin-top:3px;line-height:1.5}
+  .saklar{display:grid;grid-template-columns:1fr auto;gap:24px;align-items:center;padding:15px 0;border-bottom:1px solid var(--garis-2);cursor:pointer}
+  .saklar:last-child{border-bottom:0}
+  .saklar b{display:block;font-weight:600}
+  .saklar small{display:block;color:var(--redup);font-size:13px;margin-top:3px;line-height:1.5}
+  .saklar input{position:absolute;opacity:0;pointer-events:none}
+  .saklar .rel{width:46px;height:26px;border-radius:99px;background:#C6D0DC;position:relative;transition:background .15s;flex:none}
+  .saklar .rel::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .15s}
+  .saklar input:checked+.rel{background:var(--lulus)}
+  .saklar input:checked+.rel::after{transform:translateX(20px)}
+  .saklar input:focus-visible+.rel{outline:2.5px solid var(--emas);outline-offset:2px}
+  .saklar.bahaya input:checked+.rel{background:var(--gagal)}
+  .server-baris{display:grid;grid-template-columns:200px 1fr 40px;gap:10px;align-items:center;margin-bottom:10px}
+  .server-baris button{padding:0;width:40px;height:40px}
+  .server-kepala{display:grid;grid-template-columns:200px 1fr 40px;gap:10px;font-size:12px;color:var(--samar);font-family:var(--papan);letter-spacing:1px;text-transform:uppercase;margin:14px 0 6px}
+  .angka{display:flex;align-items:center;border:1.5px solid #C6D0DC;border-radius:9px;overflow:hidden;width:150px;justify-self:end}
+  .angka button{border-radius:0;padding:0;width:42px;height:40px;background:#F3F5F8;color:var(--tinta);font-size:18px}
+  .angka input{border:0;border-radius:0;text-align:center;font-family:var(--papan);font-size:17px;box-shadow:none!important;padding:8px 0}
+  .pilihan-kamera{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}
+  .kartu-pilih{border:1.5px solid var(--garis);border-radius:var(--r);padding:16px;cursor:pointer;background:var(--putih);display:flex;flex-direction:column;gap:6px;transition:border-color .15s}
+  .kartu-pilih:hover{border-color:#9FB4CF}
+  .kartu-pilih input{position:absolute;opacity:0;pointer-events:none}
+  .kartu-pilih:has(input:checked){border-color:var(--dinas);background:#F4F7FB;box-shadow:inset 0 4px 0 var(--emas)}
+  .kartu-pilih:has(input:focus-visible){outline:2.5px solid var(--emas);outline-offset:2px}
+  .kartu-pilih .ik{width:38px;height:38px;border-radius:10px;background:var(--dinas-3);color:var(--dinas);display:flex;align-items:center;justify-content:center}
+  .kartu-pilih b{font-family:var(--papan);font-weight:600;font-size:16px}
+  .kartu-pilih small{color:var(--redup);font-size:12.5px;line-height:1.5}
+  .uji-kamera{display:grid;grid-template-columns:240px 1fr;gap:18px;align-items:center;padding:16px 0}
+  .uji-kamera .kamera{margin:0}
+  .chip-wadah{display:flex;flex-wrap:wrap;gap:6px;padding:14px 0 6px}
+  .chip{display:inline-flex;align-items:center;gap:4px;font-family:var(--mono);font-size:12.5px;background:var(--garis-2);border:1px solid var(--garis);border-radius:6px;padding:3px 4px 3px 9px}
+  .chip button{padding:0;width:20px;height:20px;border-radius:4px;background:none;color:var(--samar);font-size:14px;line-height:1}
+  .chip button:hover{background:var(--gagal-l);color:var(--gagal)}
+  .tambah-chip{display:flex;gap:8px;padding:8px 0 16px}
+  .tambah-chip input{max-width:280px}
+  .cadangan{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .cadangan .kotak{padding:20px;display:flex;flex-direction:column;gap:10px;margin:0}
+  .cadangan .ik{width:44px;height:44px;border-radius:10px;background:var(--dinas-3);color:var(--dinas);display:flex;align-items:center;justify-content:center}
+  .cadangan .kotak>b{font-family:var(--papan);font-weight:600;font-size:17px}
+  .cadangan p{margin:0;color:var(--redup);font-size:13px;line-height:1.55;flex:1}
+  .cadangan label{display:flex;align-items:center;gap:8px;font-size:13px}
+  .cadangan label input{width:16px;height:16px;accent-color:var(--dinas)}
+  .pemberitahuan{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:10px;border:1px solid #BFD2EA;background:#EEF4FB;color:#14365E;font-size:13.5px;line-height:1.55;margin-bottom:16px}
+  .pemberitahuan.sukses{border-color:#B5DBC6;background:var(--lulus-l);color:#134E33}
+  .pemberitahuan.bahaya{border-color:#EDB7B2;background:var(--gagal-l);color:#7A1A14}
+  .pemberitahuan label{display:flex;align-items:center;gap:8px;margin-top:8px;font-weight:600}
+  .toast{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:80;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+  .toast div{background:var(--dinas);color:#fff;padding:12px 20px;border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.25);max-width:min(640px,90vw);line-height:1.5;border-left:4px solid var(--emas);animation:masuk .2s ease-out}
+  .toast div.bahaya{background:var(--gagal);border-left-color:#fff}
+  .atur-kaki{background:var(--putih);border-top:1px solid var(--garis);padding:12px 28px;display:flex;align-items:center;gap:12px}
+  .atur-kaki .status{flex:1;font-size:13px;color:var(--redup)}
+  .atur-kaki .status.ubah{color:var(--waspada);font-weight:600}
+  .atur-kaki .galat{flex:1}
+
+  @media (max-width:980px){
+    .kepala{grid-template-columns:1fr auto;padding:14px 20px}.waktu{display:none}.plat{grid-column:2}
+    main,footer{padding-left:18px;padding-right:18px}
+    .periksa,.masuk{grid-template-columns:1fr}.ringkas{border-right:0;border-bottom:1px solid var(--garis-2)}
+    .sambung{width:24px}.lk .tx small{display:none}
+    .atur-isi{grid-template-columns:1fr}.atur-nav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--garis)}
+    .atur-nav button{width:auto;white-space:nowrap}.atur-nav hr{display:none}
+    .baris{grid-template-columns:1fr}.pilihan-kamera,.cadangan{grid-template-columns:1fr}
+    footer{grid-template-columns:1fr;text-align:center}footer .kanan{justify-content:center}
+  }
+</style>
+</head>
+<body>
+
+<header class="kepala">
+  <div class="lencana">
+    <div class="perisai"><svg viewBox="0 0 48 48"><path d="M24 4l16 6v12c0 10.5-6.8 18.6-16 22-9.2-3.4-16-11.5-16-22V10z"/><path d="M24 10l10 3.8v8.2c0 7-4.4 12.4-10 14.8-5.6-2.4-10-7.8-10-14.8v-8.2z" opacity=".55"/><path d="M18.5 23.5l4 4 7.5-8"/></svg></div>
+    <div style="min-width:0"><h1 id="nama">Ujian Online</h1><p id="sekolah">Ujian berbasis komputer</p></div>
+  </div>
+  <div class="waktu"><b id="jam">--:--:--</b><span id="tanggal"></span></div>
+  <div class="plat" title="Sebutkan nomor ini ke pengawas bila ada kendala">
+    <small>Nomor komputer</small><b id="komputer">–</b><span id="ip">–</span>
+  </div>
+</header>
+
+<nav class="langkah" aria-label="Tahap persiapan ujian">
+  <button class="lk aktif" data-ke="1"><span class="no">1</span><span class="tx"><b>Pemeriksaan perangkat</b><small>Komputer siap dipakai ujian</small></span></button>
+  <span class="sambung" data-s="1"></span>
+  <button class="lk" data-ke="2"><span class="no">2</span><span class="tx"><b>Tata tertib</b><small>Baca dan setujui aturan</small></span></button>
+  <span class="sambung" data-s="2"></span>
+  <button class="lk" data-ke="3"><span class="no">3</span><span class="tx"><b>Masuk ujian</b><small>Pilih server, lalu mulai</small></span></button>
+</nav>
+
+<main>
+  <div class="lebar">
+    <div id="banner" style="display:flex;flex-direction:column;gap:10px"></div>
+
+    <!-- 1. Pemeriksaan perangkat -->
+    <section class="panel tahap aktif" id="tahap1">
+      <div class="periksa">
+        <div class="ringkas">
+          <div class="cakram proses" id="cakram"></div>
+          <h3 id="rJudul">Memeriksa perangkat…</h3>
+          <p id="rKet">Tunggu sebentar, komputer sedang diperiksa.</p>
+          <div class="meter"><div class="bar"><i id="meter"></i></div><small id="meterTeks">0 dari 0 pemeriksaan</small></div>
+          <div class="kamera sembunyi" id="kameraCek"><video id="videoCek" autoplay muted playsinline></video><span>WEBCAM</span></div>
+        </div>
+        <ul class="buku" id="buku"></ul>
+      </div>
+      <div class="kaki-tahap">
+        <button class="b-kedua" id="bPeriksa"><svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg>Periksa ulang</button>
+        <button class="b-merah sembunyi" id="bTutupApp"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>Tutup aplikasi terlarang</button>
+        <button class="b-utama dorong" id="bLanjut1" disabled>Lanjut ke tata tertib<svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+      </div>
+    </section>
+
+    <!-- 2. Tata tertib -->
+    <section class="panel tahap" id="tahap2">
+      <div class="judul-tahap"><div><h2>Tata tertib ujian</h2><p>Baca seluruh aturan berikut sebelum memulai ujian.</p></div></div>
+      <div class="tertib"><ol>
+        <li><div><b>Layar dikunci selama ujian berlangsung.</b><span>Tombol Windows, Alt+Tab, tangkapan layar, dan aplikasi lain tidak dapat dipakai sampai ujian selesai.</span></div></li>
+        <li><div><b>Setiap pelanggaran dicatat.</b><span>Meninggalkan jendela ujian, memasang monitor tambahan, atau membuka aplikasi terlarang dihitung sebagai pelanggaran.</span></div></li>
+        <li><div><b id="tataMaks">Pelanggaran berulang mengunci ujian.</b><span>Ujian yang terkunci hanya bisa dibuka oleh pengawas dengan sandi.</span></div></li>
+        <li class="sembunyi" id="tataKamera"><div><b>Webcam menyala sepanjang ujian.</b><span>Wajah Anda harus terlihat kamera. Webcam yang dicabut atau ditutup dicatat sebagai pelanggaran.</span></div></li>
+        <li><div><b>Keluar sebelum selesai memerlukan pengawas.</b><span>Bila ada kendala, angkat tangan dan sebutkan nomor komputer di pojok kanan atas.</span></div></li>
+      </ol></div>
+      <label class="setuju"><input type="checkbox" id="setuju">Saya telah membaca dan bersedia mematuhi tata tertib ujian.</label>
+      <div class="kaki-tahap">
+        <button class="b-hantu" data-ke="1"><svg class="i" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Kembali</button>
+        <button class="b-utama dorong" id="bLanjut2" disabled>Lanjut ke pilih server<svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+      </div>
+    </section>
+
+    <!-- 3. Masuk ujian -->
+    <section class="panel tahap" id="tahap3">
+      <div class="judul-tahap"><div><h2>Masuk ujian</h2><p>Pilih server ujian yang disebutkan pengawas.</p></div></div>
+      <div class="masuk">
+        <div class="daftar-server" id="server"></div>
+        <aside class="sisi">
+          <h4>Koneksi ke server</h4>
+          <div class="koneksi" id="koneksi"><span class="t"></span><span class="x">Belum ada server dipilih</span></div>
+          <button class="b-utama tombol-mulai" id="bMulai"><svg class="i" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>MULAI UJIAN</button>
+          <div class="galat" id="galatMulai"></div>
+          <p class="catatan">Setelah ujian dimulai, komputer terkunci sampai ujian selesai atau pengawas memasukkan sandi.</p>
+        </aside>
+      </div>
+      <div class="kaki-tahap"><button class="b-hantu" data-ke="2"><svg class="i" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Kembali</button></div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="kiri" id="infoVersi">Versi –</div>
+  <div class="tengah">Dikembangkan oleh <b>CODETEAM</b><span class="pita">Exambro gratis</span></div>
+  <div class="kanan">
+    <button class="b-hantu b-kecil" id="bPengaturan"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><circle cx="12" cy="11" r="2.2"/></svg>Pengaturan pengawas</button>
+    <button class="b-merah b-kecil" id="bKeluar"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>Tutup aplikasi</button>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- Sandi pengawas -->
+<div class="tirai" id="mSandi" role="dialog" aria-modal="true"><div class="dialog">
+  <div class="badan">
+    <h3>Pengaturan pengawas</h3>
+    <p>Masukkan sandi pengawas untuk membuka pengaturan.</p>
+    <input type="password" id="iSandi" placeholder="Sandi pengawas" autocomplete="off">
+    <div class="galat" id="gSandi"></div>
+  </div>
+  <div class="kaki"><button class="b-kedua" data-tutup>Batal</button><button class="b-utama" id="bMasuk">Buka pengaturan</button></div>
+</div></div>
+
+<!-- Pengaturan pengawas -->
+<div class="atur" id="mAtur" role="dialog" aria-modal="true" aria-label="Pengaturan pengawas">
+  <div class="atur-kepala">
+    <svg class="i" viewBox="0 0 24 24" style="color:var(--emas);width:26px;height:26px"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><circle cx="12" cy="11" r="2.2"/></svg>
+    <div><h2>Pengaturan pengawas</h2><p id="aturSub">Perubahan berlaku setelah disimpan.</p></div>
+    <button class="b-hantu" data-tutup-atur><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>Tutup</button>
+  </div>
+  <div class="atur-isi">
+    <nav class="atur-nav" id="aturNav">
+      <button data-bag="sekolah" class="aktif"><svg class="i" viewBox="0 0 24 24"><path d="M3 10l9-6 9 6M5 10v9h14v-9M9 19v-5h6v5"/></svg>Sekolah</button>
+      <button data-bag="server"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Server ujian</button>
+      <button data-bag="keamanan"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Keamanan</button>
+      <button data-bag="webcam"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="10" r="7"/><circle cx="12" cy="10" r="2.5"/><path d="M8 20h8M12 17v3"/></svg>Webcam</button>
+      <button data-bag="aplikasi"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>Aplikasi terlarang</button>
+      <button data-bag="sandi"><svg class="i" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg>Sandi pengawas<span class="tanda sembunyi" id="tandaSandi"></span></button>
+      <hr>
+      <button data-bag="cadangan"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 17v3h16v-3"/></svg>Cadangan pengaturan</button>
+      <button data-bag="pembaruan"><svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg>Pembaruan</button>
+      <button data-bag="lanjutan"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Lanjutan</button>
+    </nav>
+
+    <div class="atur-halaman">
+      <div class="pemberitahuan sembunyi" id="infoImpor"></div>
+
+      <!-- Sekolah -->
+      <section class="bagian aktif" data-bagian="sekolah">
+        <h3>Sekolah</h3>
+        <p class="ket">Nama yang tampil di bagian atas layar siswa.</p>
+        <div class="kotak">
+          <div class="baris"><div class="lbl"><b>Nama aplikasi</b><small>Judul utama, misalnya "Ujian Online" atau "Asesmen Sumatif".</small></div><input type="text" data-k="nama_aplikasi" maxlength="60"></div>
+          <div class="baris"><div class="lbl"><b>Nama sekolah</b><small>Tampil di bawah judul.</small></div><input type="text" data-k="nama_sekolah" placeholder="SMK Negeri 1 …" maxlength="80"></div>
+        </div>
+      </section>
+
+      <!-- Server -->
+      <section class="bagian" data-bagian="server">
+        <h3>Server ujian</h3>
+        <p class="ket">Alamat web ujian (CBT) yang bisa dipilih siswa di tahap "Masuk ujian". Boleh <code>https://</code> atau <code>http://</code>; bila awalan tidak ditulis, aplikasi mencoba HTTPS lebih dulu lalu HTTP.</p>
+        <div class="kotak">
+          <div class="server-kepala"><span>Nama tampilan</span><span>Alamat server</span><span></span></div>
+          <div id="daftarServer"></div>
+          <div style="padding:4px 0 16px"><button class="b-kedua b-kecil" id="bTambahServer"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Tambah server</button></div>
+        </div>
+        <div class="kotak">
+          <label class="saklar"><div><b>Terima sertifikat HTTPS buatan sendiri</b><small>Aktifkan bila server ujian di jaringan sekolah memakai <code>https://</code> dengan sertifikat self-signed. Berlaku setelah aplikasi dibuka ulang.</small></div><input type="checkbox" data-b="abaikan_sertifikat"><span class="rel"></span></label>
+          <label class="saklar"><div><b>Siswa hanya boleh memilih dari daftar</b><small>Pilihan "Alamat lain" disembunyikan sehingga siswa tidak dapat mengetik alamat sendiri.</small></div><input type="checkbox" data-b="kunci_server"><span class="rel"></span></label>
+          <div class="baris tumpuk"><div class="lbl"><b>Situs lain yang boleh dibuka saat ujian</b><small>Satu per baris. Contoh: <code>*.google.com</code> untuk Google Form. Alamat server di atas otomatis diizinkan; situs lain diblokir.</small></div><textarea data-l="domain_tambahan" rows="3" placeholder="*.google.com"></textarea></div>
+        </div>
+      </section>
+
+      <!-- Keamanan -->
+      <section class="bagian" data-bagian="keamanan">
+        <h3>Keamanan</h3>
+        <p class="ket">Atur seberapa ketat komputer dikunci selama ujian.</p>
+        <div class="kotak">
+          <h4>Pelanggaran</h4>
+          <div class="baris"><div class="lbl"><b>Kunci ujian setelah … pelanggaran</b><small>Saat batas tercapai, layar siswa terkunci sampai pengawas memasukkan sandi. Isi 0 bila pelanggaran hanya dicatat.</small></div>
+            <div class="angka"><button type="button" data-langkah="-1">−</button><input type="number" data-n="maks_pelanggaran" min="0" max="99"><button type="button" data-langkah="1">+</button></div></div>
+        </div>
+        <div class="kotak">
+          <h4>Komputer yang ditolak</h4>
+          <label class="saklar"><div><b>Tolak monitor tambahan</b><small>Ujian tidak bisa dimulai bila ada monitor atau proyektor kedua. Memasangnya saat ujian dicatat sebagai pelanggaran.</small></div><input type="checkbox" data-b="tolak_multi_monitor"><span class="rel"></span></label>
+          <label class="saklar"><div><b>Tolak mesin virtual</b><small>Menolak VirtualBox, VMware, Hyper-V, dan sejenisnya.</small></div><input type="checkbox" data-b="tolak_mesin_virtual"><span class="rel"></span></label>
+          <label class="saklar"><div><b>Tolak Remote Desktop</b><small>Menolak aplikasi yang dibuka lewat sesi Remote Desktop.</small></div><input type="checkbox" data-b="tolak_remote_desktop"><span class="rel"></span></label>
+        </div>
+        <div class="kotak">
+          <h4>Selama ujian</h4>
+          <label class="saklar"><div><b>Blokir salin dan tempel</b><small>Ctrl+C, Ctrl+V, dan Ctrl+X tidak berfungsi.</small></div><input type="checkbox" data-b="blokir_salin_tempel"><span class="rel"></span></label>
+          <label class="saklar"><div><b>Izinkan memperbesar tampilan</b><small>Siswa boleh memperbesar soal dengan Ctrl + roda mouse.</small></div><input type="checkbox" data-b="izinkan_zoom"><span class="rel"></span></label>
+          <label class="saklar"><div><b>Web ujian boleh menutup aplikasi</b><small>Setelah siswa menekan "Selesai" di web ujian, aplikasi boleh tertutup sendiri tanpa sandi pengawas.</small></div><input type="checkbox" data-b="izinkan_keluar_dari_web"><span class="rel"></span></label>
+          <label class="saklar"><div><b>Minta hak Administrator saat dibuka</b><small>Diperlukan agar Task Manager di layar Ctrl+Alt+Del ikut dimatikan. Windows akan menampilkan konfirmasi setiap kali aplikasi dibuka.</small></div><input type="checkbox" data-b="minta_admin"><span class="rel"></span></label>
+        </div>
+      </section>
+
+      <!-- Webcam -->
+      <section class="bagian" data-bagian="webcam">
+        <h3>Webcam</h3>
+        <p class="ket">Tentukan apakah webcam dipakai selama ujian.</p>
+        <div class="pilihan-kamera">
+          <label class="kartu-pilih"><input type="radio" name="kamera" value="mati"><span class="ik"><svg class="i" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.2A7 7 0 0 1 19 10c0 1.2-.3 2.3-.8 3.3M15.5 15.5A7 7 0 0 1 5 10c0-1.3.4-2.6 1-3.6M8 20h8M12 17v3"/></svg></span><b>Mati</b><small>Webcam dan mikrofon tidak bisa dipakai sama sekali.</small></label>
+          <label class="kartu-pilih"><input type="radio" name="kamera" value="izinkan"><span class="ik"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="10" r="7"/><circle cx="12" cy="10" r="2.5"/><path d="M8 20h8M12 17v3"/></svg></span><b>Izinkan</b><small>Web ujian boleh memakai webcam dan mikrofon, misalnya untuk foto profil atau soal lisan.</small></label>
+          <label class="kartu-pilih"><input type="radio" name="kamera" value="wajib"><span class="ik"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="10" r="7"/><circle cx="12" cy="10" r="2.5"/><path d="M8 20h8M12 17v3M19 3l2 2"/></svg></span><b>Wajib (pengawasan)</b><small>Komputer harus punya webcam yang berfungsi. Video webcam tampil di pojok layar selama ujian; webcam yang dicabut dicatat sebagai pelanggaran.</small></label>
+        </div>
+        <div class="kotak">
+          <div class="uji-kamera">
+            <div class="kamera"><video id="videoAtur" autoplay muted playsinline></video><span>UJI</span></div>
+            <div><b style="display:block;margin-bottom:4px">Uji webcam</b><p class="catatan" id="ketUjiKamera" style="margin-bottom:12px">Periksa apakah webcam komputer ini dapat dipakai.</p><button class="b-kedua b-kecil" id="bUjiKamera">Uji webcam</button></div>
+          </div>
+        </div>
+        <p class="catatan">Server ujian yang memakai <code>http://</code> harus terdaftar di "Server ujian" agar webcam dapat dipakai web ujian. Perubahan webcam berlaku setelah aplikasi dibuka ulang.</p>
+      </section>
+
+      <!-- Aplikasi terlarang -->
+      <section class="bagian" data-bagian="aplikasi">
+        <h3>Aplikasi terlarang</h3>
+        <p class="ket">Program yang tidak boleh berjalan selama ujian, seperti remote desktop, perekam layar, dan aplikasi chat.</p>
+        <div class="kotak">
+          <label class="saklar"><div><b>Tutup otomatis</b><small>Program dalam daftar ditutup paksa saat ujian dimulai dan bila dibuka lagi selama ujian. Bila dimatikan, ujian tidak bisa dimulai sebelum program ditutup manual.</small></div><input type="checkbox" data-b="tutup_aplikasi_terlarang"><span class="rel"></span></label>
+          <div class="chip-wadah" id="chipApp"></div>
+          <div class="tambah-chip">
+            <input type="text" id="iApp" placeholder="Nama program, misal: anydesk">
+            <button class="b-kedua b-kecil" id="bTambahApp">Tambah</button>
+            <button class="b-hantu b-kecil" id="bAppBawaan" style="margin-left:auto">Kembalikan daftar bawaan</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Sandi -->
+      <section class="bagian" data-bagian="sandi">
+        <h3>Sandi pengawas</h3>
+        <p class="ket">Sandi untuk membuka pengaturan ini, membuka ujian yang terkunci, dan menutup aplikasi saat ujian.</p>
+        <div class="kotak">
+          <div class="baris"><div class="lbl"><b>Sandi baru</b><small id="ketSandi">Kosongkan bila tidak ingin mengganti.</small></div><input type="password" id="fSandi1" autocomplete="new-password"></div>
+          <div class="baris"><div class="lbl"><b>Ulangi sandi baru</b><small>Ketik sekali lagi untuk memastikan.</small></div><input type="password" id="fSandi2" autocomplete="new-password"></div>
+        </div>
+      </section>
+
+      <!-- Cadangan -->
+      <section class="bagian" data-bagian="cadangan">
+        <h3>Cadangan pengaturan</h3>
+        <p class="ket">Simpan pengaturan ke berkas sebagai cadangan, atau pasang pengaturan yang sama di banyak komputer sekaligus.</p>
+        <div class="cadangan">
+          <div class="kotak">
+            <span class="ik"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 17v3h16v-3"/></svg></span>
+            <b>Ekspor ke berkas</b>
+            <p>Menyimpan semua isian di halaman ini ke berkas <code>.json</code>. Berkas boleh disunting dengan Notepad sebelum diimpor.</p>
+            <label><input type="checkbox" id="sertakanSandi" checked>Sertakan sandi pengawas (tersimpan teracak)</label>
+            <button class="b-utama" id="bEkspor">Ekspor pengaturan…</button>
+          </div>
+          <div class="kotak">
+            <span class="ik"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 17v3h16v-3"/></svg></span>
+            <b>Impor dari berkas</b>
+            <p>Memuat pengaturan dari berkas cadangan ke halaman ini. Periksa hasilnya, lalu tekan <b>Simpan pengaturan</b>.</p>
+            <button class="b-kedua" id="bImpor">Pilih berkas…</button>
+          </div>
+        </div>
+        <div class="galat" id="gCadangan" style="margin-top:12px"></div>
+      </section>
+
+      <!-- Pembaruan -->
+      <section class="bagian" data-bagian="pembaruan">
+        <h3>Pembaruan</h3>
+        <p class="ket" id="ketVersi">Aplikasi memeriksa versi baru saat dibuka.</p>
+        <div class="kotak">
+          <label class="saklar"><div><b>Periksa pembaruan otomatis</b><small>Versi baru diunduh dari GitHub saat aplikasi dibuka, tidak pernah saat ujian berlangsung.</small></div><input type="checkbox" data-b="periksa_pembaruan"><span class="rel"></span></label>
+          <div class="baris"><div class="lbl"><b>Server pembaruan lokal</b><small>Opsional, untuk lab tanpa internet. Isi alamat folder berisi <code>versi.json</code> dan berkas aplikasi.</small></div><input type="url" data-k="url_pembaruan" placeholder="http://192.168.1.10/pembaruan"></div>
+          <div class="baris"><div class="lbl"><b>Repo GitHub</b><small id="ketRepo">Kosongkan untuk memakai repo bawaan.</small></div><input type="text" data-k="repo_github" placeholder="pemilik/repo"></div>
+        </div>
+      </section>
+
+      <!-- Lanjutan -->
+      <section class="bagian" data-bagian="lanjutan">
+        <h3>Lanjutan</h3>
+        <p class="ket">Pengaturan teknis. Biarkan bawaan bila tidak yakin.</p>
+        <div class="kotak">
+          <div class="baris"><div class="lbl"><b>Penanda aplikasi (User-Agent)</b><small>Ditambahkan ke identitas peramban supaya server ujian bisa mewajibkan siswa memakai aplikasi ini.</small></div><input type="text" data-k="user_agent_tambahan"></div>
+          <label class="saklar bahaya"><div><b>Mode pengembang</b><small>Mematikan SEMUA penguncian dan menyalakan alat pengembang. Hanya untuk uji coba — jangan pernah dipakai saat ujian.</small></div><input type="checkbox" data-b="mode_pengembang"><span class="rel"></span></label>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="atur-kaki">
+    <div class="status" id="aturStatus">Tidak ada perubahan.</div>
+    <div class="galat" id="gAtur"></div>
+    <button class="b-kedua" data-tutup-atur>Batal</button>
+    <button class="b-utama" id="bSimpan">Simpan pengaturan</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (s, a = document) => a.querySelector(s);
+  const $$ = (s, a = document) => [...a.querySelectorAll(s)];
+  const kirim = (o) => window.ExamBro && window.ExamBro.kirim(o);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const tunda = (ms) => new Promise((r) => setTimeout(r, ms));
+  const gerakMinim = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const IK = {
+    ok: '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>',
+    peringatan: '<svg viewBox="0 0 24 24"><path d="M12 6v8M12 18h.01"/></svg>',
+    gagal: '<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>',
+    tunggu: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/></svg>',
+    cek: '<svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg>',
+    proses: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+  };
+  const CAP = { ok: 'Lulus', peringatan: 'Perhatian', gagal: 'Gagal', tunggu: '…' };
+
+  let K = null;          // keadaan dari aplikasi
+  let tahap = 1;
+  let lolos = false;
+  let pilihan = null;    // indeks server atau 'lain'
+  let sandiPengaturan = '';
+  let streamCek = null, streamAtur = null;
+
+  // ------------------------------------------------------------------ jam
+  const detak = () => {
+    const d = new Date();
+    $('#jam').textContent = d.toLocaleTimeString('id-ID', { hour12: false }).replace(/\./g, ':');
+    $('#tanggal').textContent = d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  };
+  detak(); setInterval(detak, 1000);
+
+  // ------------------------------------------------------------------ tahap
+  const bisaKe = (n) => n === 1 || (n === 2 && lolos) || (n === 3 && lolos && $('#setuju').checked);
+  const keTahap = (n) => {
+    if (!bisaKe(n)) return;
+    tahap = n;
+    $$('.tahap').forEach((t, i) => t.classList.toggle('aktif', i + 1 === n));
+    gambarLangkah();
+    if (n === 3) { gambarServer(); tesKoneksi(); }
+    $('main').scrollTop = 0;
+  };
+  const gambarLangkah = () => {
+    $$('.lk').forEach((b) => {
+      const n = Number(b.dataset.ke);
+      const selesai = n < tahap || (n === 1 && lolos && tahap > 1);
+      b.classList.toggle('aktif', n === tahap);
+      b.classList.toggle('selesai', selesai && n !== tahap);
+      b.classList.toggle('bisa', n !== tahap && bisaKe(n));
+      $('.no', b).innerHTML = selesai && n !== tahap ? IK.cek.replace('<svg', '<svg class="i"') : String(n);
+    });
+    $$('.sambung').forEach((s) => s.classList.toggle('isi', Number(s.dataset.s) < tahap));
+  };
+  $$('[data-ke]').forEach((b) => b.addEventListener('click', () => keTahap(Number(b.dataset.ke))));
+  $('#bLanjut1').onclick = () => keTahap(2);
+  $('#bLanjut2').onclick = () => keTahap(3);
+  $('#setuju').onchange = () => { $('#bLanjut2').disabled = !$('#setuju').checked; gambarLangkah(); };
+
+  // ------------------------------------------------------------------ webcam
+  const berhenti = (s) => { if (s) s.getTracks().forEach((t) => t.stop()); return null; };
+  const bukaKamera = async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return { ok: false, detail: 'Mesin peramban tidak mendukung webcam.' };
+    try {
+      const s = await Promise.race([
+        navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }),
+        tunda(10000).then(() => { throw Object.assign(new Error('waktu habis'), { name: 'TimeoutError' }); }),
+      ]);
+      const t = s.getVideoTracks()[0];
+      return { ok: true, stream: s, detail: `${(t && t.label) || 'Webcam'} berfungsi` };
+    } catch (e) {
+      const pesan = {
+        NotFoundError: 'Webcam tidak ditemukan. Pasang webcam lalu periksa ulang.',
+        NotAllowedError: 'Akses webcam ditolak. Tutup lalu buka ulang aplikasi setelah pengaturan webcam disimpan.',
+        NotReadableError: 'Webcam sedang dipakai aplikasi lain atau rusak. Tutup aplikasi lain lalu periksa ulang.',
+        OverconstrainedError: 'Webcam tidak mendukung resolusi yang diminta.',
+        TimeoutError: 'Webcam tidak merespons. Cabut dan pasang ulang webcam.',
+      }[e.name];
+      return { ok: false, detail: pesan || ('Webcam gagal dibuka: ' + e.message) };
+    }
+  };
+
+  // ------------------------------------------------------------------ pemeriksaan
+  let nomorCek = 0, menunggu = false;
+  const ringkas = (status, judul, ket) => {
+    const c = $('#cakram');
+    c.className = 'cakram ' + status;
+    c.innerHTML = { proses: IK.proses, lulus: IK.ok, waspada: IK.peringatan, gagal: IK.gagal }[status];
+    $('#rJudul').textContent = judul;
+    $('#rKet').textContent = ket;
+  };
+  const jalankanPemeriksaan = async () => {
+    const n = ++nomorCek;
+    menunggu = true; lolos = false;
+    $('#bLanjut1').disabled = true; $('#bPeriksa').disabled = true;
+    ringkas('proses', 'Memeriksa perangkat…', 'Tunggu sebentar, komputer sedang diperiksa.');
+    $('#meter').style.width = '0'; $('#meterTeks').textContent = 'Menyiapkan pemeriksaan…';
+    gambarLangkah();
+    const layar = { lebar: Math.round(screen.width * devicePixelRatio), tinggi: Math.round(screen.height * devicePixelRatio) };
+    let kamera = null;
+    streamCek = berhenti(streamCek);
+    const wajib = K && K.wajib_webcam;
+    $('#kameraCek').classList.toggle('sembunyi', !wajib);
+    if (wajib) {
+      $('#meterTeks').textContent = 'Menyalakan webcam…';
+      const h = await bukaKamera();
+      if (n !== nomorCek) { berhenti(h.stream); return; }
+      if (h.ok) { streamCek = h.stream; $('#videoCek').srcObject = h.stream; }
+      kamera = { ok: h.ok, detail: h.detail };
+    }
+    kirim({ aksi: 'cek', kamera, layar });
+  };
+
+  const terimaPemeriksaan = async (o) => {
+    const n = nomorCek;
+    const daftar = o.item || [];
+    const ul = $('#buku');
+    $('#bTutupApp').classList.toggle('sembunyi', !(o.terlarang && o.terlarang.length));
+    $('#bTutupApp').disabled = false;
+    const animasi = menunggu && !gerakMinim;
+    menunggu = false;
+    ul.innerHTML = daftar.map((c) => `<li class="${animasi ? 'tunggu' : esc(c.status)}"><span class="ik">${animasi ? IK.tunggu : (IK[c.status] || '')}</span>
+      <div><b>${esc(c.judul)}</b><small>${animasi ? 'Memeriksa…' : esc(c.detail)}</small></div><span class="cap">${animasi ? '…' : (CAP[c.status] || '')}</span></li>`).join('');
+    const baris = $$('li', ul);
+    for (let i = 0; i < daftar.length; i++) {
+      if (animasi) { await tunda(150); if (n !== nomorCek) return; }
+      const c = daftar[i], li = baris[i];
+      li.className = esc(c.status) + (animasi ? ' muncul' : '');
+      $('.ik', li).innerHTML = IK[c.status] || '';
+      $('small', li).textContent = c.detail;
+      $('.cap', li).textContent = CAP[c.status] || '';
+      $('#meter').style.width = Math.round((i + 1) * 100 / daftar.length) + '%';
+      $('#meterTeks').textContent = `${i + 1} dari ${daftar.length} pemeriksaan`;
+    }
+    const gagal = daftar.filter((c) => c.status === 'gagal').length;
+    const waspada = daftar.filter((c) => c.status === 'peringatan').length;
+    lolos = !!o.boleh_mulai;
+    if (!lolos) ringkas('gagal', 'Perangkat belum siap', `${gagal} masalah harus diperbaiki sebelum ujian. Perbaiki yang bertanda Gagal, lalu tekan Periksa ulang.`);
+    else if (waspada) ringkas('waspada', 'Perangkat siap', `Ujian bisa dimulai. Ada ${waspada} hal yang perlu diperhatikan.`);
+    else ringkas('lulus', 'Perangkat siap', 'Semua pemeriksaan lulus. Lanjutkan ke tata tertib.');
+    $('#bLanjut1').disabled = !lolos;
+    $('#bPeriksa').disabled = false;
+    if (!lolos && tahap > 1) keTahap(1);
+    gambarLangkah();
+    if (lolos && animasi) $('#bLanjut1').focus({ preventScroll: true });
+  };
+
+  $('#bPeriksa').onclick = jalankanPemeriksaan;
+  $('#bTutupApp').onclick = () => { $('#bTutupApp').disabled = true; menunggu = true; kirim({ aksi: 'tutup_terlarang' }); };
+
+  // ------------------------------------------------------------------ server
+  const urlTerpilih = () => {
+    if (!K) return '';
+    if (pilihan === 'lain') return $('#iLain') ? $('#iLain').value.trim() : '';
+    const s = (K.server || [])[pilihan];
+    return s ? s.url : '';
+  };
+  let tesTimer = null;
+  const tesKoneksi = () => {
+    clearTimeout(tesTimer);
+    const u = urlTerpilih();
+    const el = $('#koneksi');
+    if (!u) { el.className = 'koneksi'; $('.x', el).textContent = 'Belum ada server dipilih'; return; }
+    el.className = 'koneksi cek'; $('.x', el).textContent = 'Menghubungi server…';
+    tesTimer = setTimeout(() => kirim({ aksi: 'tes_koneksi', url: u }), 350);
+  };
+  const gambarServer = () => {
+    const daftar = K.server || [];
+    let html = '';
+    if (!daftar.length && K.kunci_server) html = '<div class="kosong">Belum ada server ujian.<br>Pengawas dapat menambahkannya di <b>Pengaturan pengawas → Server ujian</b>.</div>';
+    daftar.forEach((s, i) => {
+      html += `<div class="opsi${pilihan === i ? ' pilih' : ''}" data-i="${i}" tabindex="0" role="radio" aria-checked="${pilihan === i}"><span class="bulat"></span><div><b>${esc(s.nama)}</b><small>${esc(s.url)}</small></div></div>`;
+    });
+    if (!K.kunci_server) {
+      html += `<div class="opsi${pilihan === 'lain' ? ' pilih' : ''}" data-i="lain" tabindex="0" role="radio"><span class="bulat"></span><div><b>Alamat lain</b>
+        <input type="text" id="iLain" placeholder="contoh: cbt.sekolah.sch.id atau 192.168.1.10" value="${esc(K.url_lain || '')}"></div></div>`;
+    }
+    $('#server').innerHTML = html;
+    $$('#server .opsi').forEach((o) => {
+      const pilih = () => {
+        const i = o.dataset.i === 'lain' ? 'lain' : Number(o.dataset.i);
+        if (pilihan !== i) { pilihan = i; gambarServer(); if (i === 'lain') $('#iLain').focus(); tesKoneksi(); }
+      };
+      o.onclick = pilih;
+      o.onkeydown = (e) => { if ((e.key === ' ' || e.key === 'Enter') && e.target === o) { e.preventDefault(); pilih(); } };
+    });
+    const lain = $('#iLain');
+    if (lain) { lain.oninput = tesKoneksi; lain.onkeydown = (e) => { if (e.key === 'Enter') mulai(); }; }
+  };
+
+  // ------------------------------------------------------------------ banner
+  const gambarBanner = () => {
+    const b = [];
+    if (K.status_konfig === 'direset') b.push(['bahaya', 'Berkas pengaturan diubah di luar aplikasi sehingga dikembalikan ke bawaan. Pengawas perlu mengatur ulang, atau impor dari berkas cadangan.', '<button class="b-utama b-kecil" data-atur>Buka pengaturan</button>']);
+    if (!K.sandi_diatur) b.push(['waspada', '<b>Sandi pengawas belum dibuat.</b> Ujian tidak bisa dimulai sebelum sandi dibuat.', '<button class="b-utama b-kecil" data-atur>Buat sandi</button>']);
+    if (K.mode_pengembang) b.push(['waspada', '<b>Mode pengembang aktif</b> — penguncian komputer mati. Jangan dipakai untuk ujian sungguhan.']);
+    if (K.galat_konfig) b.push(['bahaya', esc(K.galat_konfig)]);
+    const p = K.pembaruan || {};
+    if (p.memasang) {
+      b.push(['info', `Mengunduh versi <b>${esc(p.versi)}</b>… <span id="persen">${p.persen || 0}%</span><div class="progres"><i id="bar" style="width:${p.persen || 0}%"></i></div>`]);
+    } else if (p.ada) {
+      const kata = p.wajib ? `Versi <b>${esc(p.versi)}</b> wajib dipasang sebelum ujian.` : `Versi baru <b>${esc(p.versi)}</b> tersedia.`;
+      const cat = p.catatan ? `<div style="opacity:.8;font-size:12.5px;margin-top:2px">${esc(p.catatan).slice(0, 240)}</div>` : '';
+      b.push([p.wajib ? 'bahaya' : 'info', kata + cat, '<button class="b-utama b-kecil" data-perbarui>Perbarui sekarang</button>']);
+    }
+    if (p.galat) b.push(['waspada', 'Pembaruan: ' + esc(p.galat)]);
+    $('#banner').innerHTML = b.map(([t, isi, tombol]) => `<div class="banner ${t}"><div class="isi">${isi}</div>${tombol || ''}</div>`).join('');
+    $$('#banner [data-atur]').forEach((t) => t.onclick = bukaPengaturan);
+    const tP = $('#banner [data-perbarui]'); if (tP) tP.onclick = () => { tP.disabled = true; kirim({ aksi: 'perbarui' }); };
+  };
+
+  let pertama = true;
+  const gambarKeadaan = () => {
+    document.title = K.aplikasi;
+    $('#nama').textContent = K.aplikasi;
+    $('#sekolah').textContent = K.sekolah || 'Ujian berbasis komputer';
+    $('#komputer').textContent = K.komputer || '–';
+    $('#ip').textContent = K.ip ? 'IP ' + K.ip : 'Tidak ada jaringan';
+    $('#infoVersi').textContent = `Versi ${K.versi} · ${K.os}`;
+    $('#infoVersi').title = `Mesin peramban ${K.mesin}`;
+    $('#tataMaks').textContent = K.maks > 0 ? `Setelah ${K.maks} pelanggaran, ujian terkunci.` : 'Pelanggaran dicatat dan dilaporkan ke pengawas.';
+    $('#tataKamera').classList.toggle('sembunyi', !K.wajib_webcam);
+    const daftar = K.server || [];
+    if (pilihan === null || (typeof pilihan === 'number' && pilihan >= daftar.length)) pilihan = daftar.length ? 0 : (K.kunci_server ? null : 'lain');
+    if (pilihan === 'lain' && K.kunci_server) pilihan = daftar.length ? 0 : null;
+    gambarBanner();
+    perbaruiTombol();
+    if (tahap === 3) { gambarServer(); tesKoneksi(); }
+    if (pertama) { pertama = false; jalankanPemeriksaan(); }
+  };
+
+  const perbaruiTombol = () => {
+    const p = (K && K.pembaruan) || {};
+    $('#bMulai').disabled = !K || p.memasang || (p.ada && p.wajib);
+  };
+
+  // ------------------------------------------------------------------ mulai
+  const mulai = () => {
+    $('#galatMulai').textContent = '';
+    const u = urlTerpilih();
+    if (!u) { $('#galatMulai').textContent = 'Pilih atau ketik alamat server ujian terlebih dahulu.'; return; }
+    $('#bMulai').disabled = true;
+    $('#bMulai').lastChild.textContent = 'MENYIAPKAN…';
+    // webcam pemeriksaan dilepas supaya bisa dipakai halaman ujian
+    streamCek = berhenti(streamCek);
+    kirim({ aksi: 'mulai', url: u });
+  };
+  $('#bMulai').onclick = mulai;
+
+  // ------------------------------------------------------------------ pengaturan
+  let awal = '', konfigAwal = null, appBawaan = [], adaSandiImpor = false;
+  const bagianAktif = (b) => {
+    $$('#aturNav [data-bag]').forEach((x) => x.classList.toggle('aktif', x.dataset.bag === b));
+    $$('.bagian').forEach((x) => x.classList.toggle('aktif', x.dataset.bagian === b));
+    $('.atur-halaman').scrollTop = 0;
+  };
+  $$('#aturNav [data-bag]').forEach((x) => x.onclick = () => bagianAktif(x.dataset.bag));
+
+  const toast = (pesan, tipe, lama = 5000) => {
+    const d = document.createElement('div');
+    d.className = tipe || '';
+    d.textContent = pesan;
+    $('#toast').appendChild(d);
+    setTimeout(() => d.remove(), lama);
+  };
+  const tutupSandi = () => $('#mSandi').classList.remove('buka');
+  let konfirmTutup = 0;
+  const tutupAtur = () => {
+    if (ubah() && Date.now() - konfirmTutup > 4000) {
+      konfirmTutup = Date.now();
+      const el = $('#aturStatus');
+      el.textContent = 'Perubahan belum disimpan. Tekan Tutup/Batal sekali lagi untuk membuangnya.';
+      el.classList.add('ubah');
+      return;
+    }
+    konfirmTutup = 0;
+    $('#mAtur').classList.remove('buka');
+    streamAtur = berhenti(streamAtur);
+  };
+  $$('[data-tutup]').forEach((b) => b.onclick = tutupSandi);
+  $$('[data-tutup-atur]').forEach((b) => b.onclick = tutupAtur);
+
+  const bukaPengaturan = () => {
+    if (K && !K.sandi_diatur) { sandiPengaturan = ''; kirim({ aksi: 'pengaturan_buka', sandi: '' }); return; }
+    $('#gSandi').textContent = ''; $('#iSandi').value = '';
+    $('#mSandi').classList.add('buka'); setTimeout(() => $('#iSandi').focus(), 30);
+  };
+  $('#bPengaturan').onclick = bukaPengaturan;
+  const masuk = () => { sandiPengaturan = $('#iSandi').value; kirim({ aksi: 'pengaturan_buka', sandi: sandiPengaturan }); };
+  $('#bMasuk').onclick = masuk;
+  $('#iSandi').onkeydown = (e) => { if (e.key === 'Enter') masuk(); if (e.key === 'Escape') tutupSandi(); };
+
+  // daftar server (baris)
+  const barisServer = (s = { nama: '', url: '' }) => {
+    const d = document.createElement('div');
+    d.className = 'server-baris';
+    d.innerHTML = `<input type="text" class="sNama" placeholder="Ujian Kelas XII" maxlength="60"><input type="text" class="sUrl" placeholder="https://cbt.sekolah.sch.id">
+      <button class="b-hantu" title="Hapus server"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>`;
+    $('.sNama', d).value = s.nama || ''; $('.sUrl', d).value = s.url || '';
+    $('button', d).onclick = () => { d.remove(); if (!$('#daftarServer').children.length) barisServer(); segarkanStatus(); };
+    $('#daftarServer').appendChild(d);
+    return d;
+  };
+  $('#bTambahServer').onclick = () => $('.sNama', barisServer()).focus();
+
+  // aplikasi terlarang (chip)
+  let daftarApp = [];
+  const gambarApp = () => {
+    $('#chipApp').innerHTML = daftarApp.length
+      ? daftarApp.map((a, i) => `<span class="chip">${esc(a)}<button data-i="${i}" title="Hapus">×</button></span>`).join('')
+      : '<span class="catatan">Daftar kosong — tidak ada program yang dilarang.</span>';
+    $$('#chipApp button').forEach((b) => b.onclick = () => { daftarApp.splice(Number(b.dataset.i), 1); gambarApp(); segarkanStatus(); });
+  };
+  const tambahApp = () => {
+    const baru = $('#iApp').value.split(/[\s,;]+/).map((x) => x.trim().toLowerCase().replace(/\.exe$/, '')).filter(Boolean);
+    baru.forEach((x) => { if (!daftarApp.includes(x)) daftarApp.push(x); });
+    $('#iApp').value = ''; gambarApp(); segarkanStatus();
+  };
+  $('#bTambahApp').onclick = tambahApp;
+  $('#iApp').onkeydown = (e) => { if (e.key === 'Enter') tambahApp(); };
+  $('#bAppBawaan').onclick = () => { daftarApp = [...appBawaan]; gambarApp(); segarkanStatus(); };
+
+  // angka +/-
+  $$('[data-langkah]').forEach((b) => b.onclick = () => {
+    const i = $('[data-n="maks_pelanggaran"]');
+    i.value = Math.max(0, Math.min(99, (parseInt(i.value || '0', 10) || 0) + Number(b.dataset.langkah)));
+    segarkanStatus();
+  });
+
+  const isiForm = (k, sandiDiatur) => {
+    $$('[data-k]').forEach((i) => i.value = k[i.dataset.k] ?? '');
+    $$('[data-b]').forEach((i) => { if (i.type === 'checkbox') i.checked = !!k[i.dataset.b]; });
+    $$('[data-l]').forEach((i) => i.value = (k[i.dataset.l] || []).join('\n'));
+    $('[data-n="maks_pelanggaran"]').value = k.maks_pelanggaran ?? 3;
+    const mode = k.wajib_webcam ? 'wajib' : (k.izinkan_kamera ? 'izinkan' : 'mati');
+    $$('input[name=kamera]').forEach((r) => r.checked = r.value === mode);
+    $('#daftarServer').innerHTML = '';
+    (k.server || []).forEach((s) => barisServer(s));
+    if (!(k.server || []).length) barisServer();
+    daftarApp = [...(k.aplikasi_terlarang || [])];
+    gambarApp();
+    $('#fSandi1').value = ''; $('#fSandi2').value = '';
+    $('#ketSandi').textContent = sandiDiatur ? 'Kosongkan bila tidak ingin mengganti.' : 'Wajib diisi, minimal 6 karakter.';
+    $('#tandaSandi').classList.toggle('sembunyi', sandiDiatur);
+    $('#gAtur').textContent = ''; $('#gCadangan').textContent = '';
+  };
+
+  const kumpulkan = () => {
+    const k = {};
+    $$('[data-k]').forEach((i) => k[i.dataset.k] = i.value.trim());
+    $$('[data-b]').forEach((i) => { if (i.type === 'checkbox') k[i.dataset.b] = i.checked; });
+    $$('[data-l]').forEach((i) => k[i.dataset.l] = i.value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean));
+    k.maks_pelanggaran = Math.max(0, Math.min(99, parseInt($('[data-n="maks_pelanggaran"]').value || '0', 10) || 0));
+    const mode = ($('input[name=kamera]:checked') || {}).value || 'mati';
+    k.izinkan_kamera = mode !== 'mati';
+    k.wajib_webcam = mode === 'wajib';
+    k.server = $$('.server-baris').map((d) => ({ nama: $('.sNama', d).value.trim(), url: $('.sUrl', d).value.trim() })).filter((s) => s.url);
+    k.aplikasi_terlarang = [...daftarApp];
+    return k;
+  };
+  const ubah = () => $('#mAtur').classList.contains('buka') && (JSON.stringify(kumpulkan()) !== awal || $('#fSandi1').value !== '' || adaSandiImpor);
+  const segarkanStatus = () => {
+    const el = $('#aturStatus');
+    const u = ubah();
+    el.textContent = u ? 'Ada perubahan yang belum disimpan.' : 'Tidak ada perubahan.';
+    el.classList.toggle('ubah', u);
+  };
+  $('#mAtur').addEventListener('input', segarkanStatus);
+  $('#mAtur').addEventListener('change', segarkanStatus);
+
+  const tampilImpor = (o) => {
+    const el = $('#infoImpor');
+    if (!o) { el.className = 'pemberitahuan sembunyi'; el.innerHTML = ''; return; }
+    const tgl = o.dibuat ? new Date(o.dibuat).toLocaleString('id-ID') : '';
+    el.className = 'pemberitahuan sukses';
+    el.innerHTML = `<div><b>Pengaturan dari ${esc(o.berkas)} sudah dimuat.</b> ${o.komputer ? `Dibuat di komputer ${esc(o.komputer)}` : ''}${tgl ? ` pada ${esc(tgl)}` : ''}.
+      Periksa setiap bagian, lalu tekan <b>Simpan pengaturan</b>.${o.ada_sandi ? '<label><input type="checkbox" id="pakaiSandiImpor" checked> Pakai juga sandi pengawas dari berkas</label>' : ''}</div>`;
+  };
+
+  $('#bSimpan').onclick = () => {
+    const s1 = $('#fSandi1').value, s2 = $('#fSandi2').value;
+    if (s1 !== s2) { $('#gAtur').textContent = 'Ulangan sandi baru tidak sama.'; bagianAktif('sandi'); return; }
+    if (s1 && s1.length < 6) { $('#gAtur').textContent = 'Sandi pengawas minimal 6 karakter.'; bagianAktif('sandi'); return; }
+    const pakai = adaSandiImpor && $('#pakaiSandiImpor') && $('#pakaiSandiImpor').checked;
+    if (!s1 && !(K && K.sandi_diatur) && !pakai) { $('#gAtur').textContent = 'Buat sandi pengawas terlebih dahulu.'; bagianAktif('sandi'); $('#fSandi1').focus(); return; }
+    $('#bSimpan').disabled = true;
+    kirim({ aksi: 'pengaturan_simpan', sandi: sandiPengaturan, sandi_baru: s1, konfig: kumpulkan(), pakai_sandi_impor: !!pakai });
+  };
+
+  $('#bEkspor').onclick = () => {
+    $('#gCadangan').textContent = '';
+    $('#bEkspor').disabled = true;
+    kirim({ aksi: 'pengaturan_ekspor', sandi: sandiPengaturan, konfig: kumpulkan(), sertakan_sandi: $('#sertakanSandi').checked });
+  };
+  $('#bImpor').onclick = () => {
+    $('#gCadangan').textContent = '';
+    $('#bImpor').disabled = true;
+    kirim({ aksi: 'pengaturan_impor', sandi: sandiPengaturan });
+  };
+
+  $('#bUjiKamera').onclick = async () => {
+    const ket = $('#ketUjiKamera');
+    streamAtur = berhenti(streamAtur);
+    ket.textContent = 'Menyalakan webcam…';
+    const h = await bukaKamera();
+    if (h.ok) { streamAtur = h.stream; $('#videoAtur').srcObject = h.stream; ket.textContent = h.detail + '.'; }
+    else ket.textContent = (K && !K.izinkan_kamera) ? 'Webcam sedang dimatikan. Pilih "Izinkan" atau "Wajib", simpan, lalu buka ulang aplikasi untuk menguji.' : h.detail;
+  };
+
+  $('#bKeluar').onclick = () => kirim({ aksi: 'keluar_beranda' });
+
+  // ------------------------------------------------------------------ pesan dari aplikasi
+  window.ExamBro.dengar((o) => {
+    switch (o.jenis) {
+      case 'keadaan': K = o; gambarKeadaan(); break;
+      case 'pemeriksaan': terimaPemeriksaan(o); break;
+      case 'koneksi': {
+        if (o.url !== urlTerpilih()) break;
+        const el = $('#koneksi');
+        el.className = 'koneksi ' + (o.ok ? 'ok' : 'gagal');
+        $('.x', el).textContent = o.pesan;
+        break;
+      }
+      case 'mulai_gagal':
+        $('#galatMulai').textContent = o.pesan;
+        $('#bMulai').lastChild.textContent = 'MULAI UJIAN';
+        perbaruiTombol();
+        if (o.cek) { terimaPemeriksaan(o.cek); }
+        if (K && K.wajib_webcam && !streamCek) jalankanPemeriksaan();
+        break;
+      case 'pengaturan':
+        if (!o.ok) { $('#gSandi').textContent = o.pesan; $('#iSandi').select(); break; }
+        tutupSandi();
+        appBawaan = o.aplikasi_bawaan || [];
+        konfigAwal = o.konfig; adaSandiImpor = false; tampilImpor(null);
+        $('#ketVersi').textContent = `Versi terpasang: ${o.versi}. Aplikasi memeriksa versi baru setiap kali dibuka.`;
+        $('#ketRepo').textContent = o.repo_bawaan ? `Kosongkan untuk memakai repo bawaan (${o.repo_bawaan}).` : 'Isi format pemilik/repo.';
+        isiForm(o.konfig, o.sandi_diatur);
+        awal = JSON.stringify(kumpulkan());
+        bagianAktif(o.sandi_diatur ? 'sekolah' : 'sandi');
+        $('#mAtur').classList.add('buka');
+        segarkanStatus();
+        break;
+      case 'pengaturan_tersimpan':
+        $('#bSimpan').disabled = false;
+        if (!o.ok) { $('#gAtur').textContent = o.pesan; break; }
+        if (o.pesan) sandiPengaturan = $('#fSandi1').value || sandiPengaturan;
+        awal = ''; adaSandiImpor = false;
+        $('#mAtur').classList.remove('buka');
+        streamAtur = berhenti(streamAtur);
+        toast(o.pesan || 'Pengaturan disimpan.', '', o.pesan ? 8000 : 3000);
+        jalankanPemeriksaan();
+        break;
+      case 'ekspor':
+        $('#bEkspor').disabled = false;
+        if (o.pesan) { $('#gCadangan').textContent = ''; if (o.ok) { const el = $('#infoImpor'); el.className = 'pemberitahuan sukses'; el.textContent = o.pesan; } else $('#gCadangan').textContent = o.pesan; }
+        break;
+      case 'impor':
+        $('#bImpor').disabled = false;
+        if (!o.ok) { if (o.pesan) $('#gCadangan').textContent = o.pesan; break; }
+        isiForm(Object.assign({}, konfigAwal, o.konfig), K && K.sandi_diatur);
+        adaSandiImpor = !!o.ada_sandi;
+        tampilImpor(o);
+        if (adaSandiImpor) $('#tandaSandi').classList.add('sembunyi');
+        bagianAktif('sekolah');
+        segarkanStatus();
+        break;
+      case 'pembaruan_kemajuan': {
+        if (K) K.pembaruan = Object.assign(K.pembaruan || {}, { memasang: true, persen: o.persen, versi: o.versi });
+        const bar = $('#bar'), ps = $('#persen');
+        if (bar && ps) { bar.style.width = o.persen + '%'; ps.textContent = o.persen + '%'; } else if (K) gambarBanner();
+        perbaruiTombol();
+        break;
+      }
+    }
+  });
+
+  addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('#mAtur').classList.contains('buka') && !$('#mSandi').classList.contains('buka')) tutupAtur();
+    if (e.key === 'Enter' && document.activeElement === document.body && tahap === 3) mulai();
+  });
+  gambarLangkah();
+  kirim({ aksi: 'siap' });
+})();
+</script>
+</body>
+</html>

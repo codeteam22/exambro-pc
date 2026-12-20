@@ -1,0 +1,9 @@
+/dist/
+*.syso
+*.exe
+*.exe~
+*.lama
+*.baru
+config.json
+config.json.rusak
+/UjianOnline*

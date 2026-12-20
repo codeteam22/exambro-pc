@@ -1,0 +1,360 @@
+//go:build windows
+
+package jendela
+
+import (
+	"errors"
+	"fmt"
+	"log"
+	"strings"
+	"sync"
+	"syscall"
+	"unsafe"
+
+	"github.com/wailsapp/go-webview2/pkg/edge"
+	"github.com/wailsapp/go-webview2/webviewloader"
+)
+
+// Jendela utama aplikasi (hanya satu per proses).
+type Jendela struct {
+	hwnd  uintptr
+	cr    *edge.Chromium
+	wv    *edge.ICoreWebView2
+	opsi  Opsi
+	p     Penanganan
+	siap  bool
+	pidWV uint32
+
+	mu      sync.Mutex
+	antrean []func()
+
+	kunci *penguncian
+}
+
+var aktif *Jendela
+
+// Prasyarat memastikan Microsoft Edge WebView2 Runtime terpasang.
+// Mengembalikan versi mesin.
+func Prasyarat() (string, error) {
+	v, err := webviewloader.GetAvailableCoreWebView2BrowserVersionString("")
+	if err != nil || v == "" {
+		return "", errors.New("Microsoft Edge WebView2 Runtime belum terpasang")
+	}
+	return v, nil
+}
+
+// TautanPrasyarat alamat unduhan WebView2 Runtime.
+const TautanPrasyarat = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+
+// Jalankan membuat jendela dan menjalankan loop pesan sampai jendela ditutup.
+// Harus dipanggil dari goroutine utama yang sudah runtime.LockOSThread().
+func Jalankan(opsi Opsi, p Penanganan) (*Jendela, func() error, error) {
+	aturDPI()
+	j := &Jendela{opsi: opsi, p: p}
+	j.kunci = &penguncian{j: j}
+	aktif = j
+	if err := j.buatJendela(); err != nil {
+		return nil, nil, err
+	}
+	loop := func() error {
+		if err := j.pasangPeramban(); err != nil {
+			return err
+		}
+		var m msg
+		for {
+			r, _, _ := pGetMessageW.Call(ptr(&m), 0, 0, 0)
+			if int32(r) <= 0 {
+				break
+			}
+			pTranslateMessage.Call(ptr(&m))
+			pDispatchMessageW.Call(ptr(&m))
+		}
+		j.kunci.nonaktifkan()
+		return nil
+	}
+	return j, loop, nil
+}
+
+func (j *Jendela) buatJendela() error {
+	hInst, _, _ := pGetModuleHandleW.Call(0)
+	kursor, _, _ := pLoadCursorW.Call(0, idcArrow)
+	latar, _, _ := pGetStockObject.Call(blackBrush)
+	ikon, _, _ := pLoadImageW.Call(hInst, uintptr(unsafe.Pointer(utf16("APP"))), imageIcon, 0, 0, lrDefaultSize|lrShared)
+	kelas := utf16("UjianOnlinePCJendela")
+	wc := wndClassEx{
+		cbSize:        uint32(unsafe.Sizeof(wndClassEx{})),
+		style:         csHRedraw | csVRedraw,
+		lpfnWndProc:   syscall.NewCallback(wndProc),
+		hInstance:     hInst,
+		hIcon:         ikon,
+		hIconSm:       ikon,
+		hCursor:       kursor,
+		hbrBackground: latar,
+		lpszClassName: kelas,
+	}
+	if r, _, err := pRegisterClassExW.Call(ptr(&wc)); r == 0 {
+		return fmt.Errorf("RegisterClassEx: %v", err)
+	}
+	k := kotakMonitor(0)
+	hwnd, _, err := pCreateWindowExW.Call(
+		wsExAppWindow,
+		uintptr(unsafe.Pointer(kelas)),
+		uintptr(unsafe.Pointer(utf16(j.opsi.Judul))),
+		wsPopup|wsVisible|wsClipChildren,
+		uintptr(k.Left), uintptr(k.Top), uintptr(k.Right-k.Left), uintptr(k.Bottom-k.Top),
+		0, 0, hInst, 0,
+	)
+	if hwnd == 0 {
+		return fmt.Errorf("CreateWindowEx: %v", err)
+	}
+	j.hwnd = hwnd
+	pShowWindow.Call(hwnd, swShow)
+	pUpdateWindow.Call(hwnd)
+	pSetForegroundWindow.Call(hwnd)
+	return nil
+}
+
+func (j *Jendela) pasangPeramban() error {
+	cr := edge.NewChromium()
+	j.cr = cr
+	cr.DataPath = j.opsi.FolderData
+	cr.Debug = j.opsi.DevTools
+	cr.AdditionalBrowserArgs = []string{
+		"--autoplay-policy=no-user-gesture-required", // soal listening
+		"--disable-features=msSmartScreenProtection,msEdgeTranslate",
+	}
+	if j.opsi.AbaikanSertifikat {
+		cr.AdditionalBrowserArgs = append(cr.AdditionalBrowserArgs, "--ignore-certificate-errors")
+	}
+	if j.opsi.IzinkanKamera && len(j.opsi.AsalAman) > 0 {
+		// getUserMedia hanya jalan di konteks aman; server CBT LAN biasanya http://.
+		cr.AdditionalBrowserArgs = append(cr.AdditionalBrowserArgs,
+			"--unsafely-treat-insecure-origin-as-secure="+strings.Join(j.opsi.AsalAman, ","))
+	}
+	var galatFatal error
+	cr.SetErrorCallback(func(err error) {
+		log.Printf("[WebView2] %v", err)
+		if !j.siap && galatFatal == nil {
+			galatFatal = err
+		}
+	})
+	cr.MessageCallback = func(pesan string, sender *edge.ICoreWebView2, args *edge.ICoreWebView2WebMessageReceivedEventArgs) {
+		sumber, _ := args.GetSource()
+		if j.p.Pesan != nil {
+			j.p.Pesan(sumber, pesan)
+		}
+	}
+	cr.NavigationCompletedCallback = func(sender *edge.ICoreWebView2, args *edge.ICoreWebView2NavigationCompletedEventArgs) {
+		a := uintptr(unsafe.Pointer(args))
+		sukses := comBool(a, idxNavDoneGetIsSuccess)
+		kode := comInt(a, idxNavDoneGetWebErrStatus)
+		u, _ := sender.GetSource()
+		if j.p.NavigasiSelesai != nil {
+			j.p.NavigasiSelesai(u, sukses, kode)
+		}
+	}
+	cr.ProcessFailedCallback = func(sender *edge.ICoreWebView2, args *edge.ICoreWebView2ProcessFailedEventArgs) {
+		u, _ := sender.GetSource()
+		if j.p.NavigasiSelesai != nil {
+			j.p.NavigasiSelesai(u, false, -1)
+		}
+	}
+
+	if !cr.Embed(j.hwnd) || cr.GetController() == nil {
+		if galatFatal == nil {
+			galatFatal = errors.New("mesin peramban gagal dimuat")
+		}
+		return galatFatal
+	}
+	wv, err := cr.GetController().GetCoreWebView2()
+	if err != nil {
+		return err
+	}
+	j.wv = wv
+	j.pidWV = browserPID(uintptr(unsafe.Pointer(wv)))
+	cr.Resize()
+
+	// Pengaturan mesin peramban.
+	if s, err := cr.GetSettings(); err == nil {
+		_ = s.PutAreDevToolsEnabled(j.opsi.DevTools)
+		_ = s.PutAreDefaultContextMenusEnabled(j.opsi.DevTools)
+		_ = s.PutIsStatusBarEnabled(false)
+		_ = s.PutAreBrowserAcceleratorKeysEnabled(j.opsi.DevTools) // Ctrl+P, Ctrl+F, F12, Ctrl+U, Ctrl+S ...
+		_ = s.PutIsZoomControlEnabled(j.opsi.IzinkanZoom)
+		_ = s.PutIsBuiltInErrorPageEnabled(false) // halaman galat kita sendiri
+		_ = s.PutAreHostObjectsAllowed(false)
+		_ = s.PutIsWebMessageEnabled(true)
+		_ = s.PutAreDefaultScriptDialogsEnabled(true)
+		if j.opsi.UserAgentTambahan != "" {
+			if err := tambahUserAgent(uintptr(unsafe.Pointer(s)), j.opsi.UserAgentTambahan); err != nil {
+				log.Printf("user-agent: %v", err)
+			}
+		}
+	}
+	_ = cr.PutIsSwipeNavigationEnabled(false)
+	_ = cr.PutIsGeneralAutofillEnabled(false)
+	_ = cr.PutIsPasswordAutosaveEnabled(false)
+	_ = cr.AllowExternalDrag(false)
+
+	// Izin perangkat: semua ditolak kecuali kamera/mikrofon bila diizinkan.
+	for _, k := range []edge.CoreWebView2PermissionKind{
+		edge.CoreWebView2PermissionKindGeolocation, edge.CoreWebView2PermissionKindNotifications,
+		edge.CoreWebView2PermissionKindOtherSensors, edge.CoreWebView2PermissionKindClipboardRead,
+		edge.CoreWebView2PermissionKindUnknownPermission,
+	} {
+		cr.SetPermission(k, edge.CoreWebView2PermissionStateDeny)
+	}
+	kamera := edge.CoreWebView2PermissionStateDeny
+	if j.opsi.IzinkanKamera {
+		kamera = edge.CoreWebView2PermissionStateAllow
+	}
+	cr.SetPermission(edge.CoreWebView2PermissionKindCamera, kamera)
+	cr.SetPermission(edge.CoreWebView2PermissionKindMicrophone, kamera)
+
+	// Sesi login lama (siswa sebelumnya di PC lab yang sama) dibuang.
+	if cm, err := cr.GetCookieManager(); err == nil && cm != nil {
+		_ = cm.DeleteAllCookies()
+	}
+
+	j.pasangEventTambahan(uintptr(unsafe.Pointer(wv)))
+	if j.opsi.SkripAwal != "" {
+		cr.Init(j.opsi.SkripAwal)
+	}
+	j.siap = true
+	cr.Focus()
+	if j.p.Siap != nil {
+		j.p.Siap()
+	}
+	return nil
+}
+
+// ---- API publik (thread UI) -------------------------------------------------
+
+// Navigasi membuka URL di jendela utama.
+func (j *Jendela) Navigasi(u string) {
+	if j.cr != nil && j.siap {
+		j.cr.Navigate(u)
+	}
+}
+
+// Eval menjalankan JavaScript di halaman aktif.
+func (j *Jendela) Eval(js string) {
+	if j.cr != nil && j.siap {
+		j.cr.Eval(js)
+	}
+}
+
+// Fokus memindahkan fokus keyboard ke halaman.
+func (j *Jendela) Fokus() {
+	if j.cr != nil && j.siap {
+		j.cr.Focus()
+	}
+}
+
+// Tutup menutup jendela; loop pesan berakhir.
+func (j *Jendela) Tutup() {
+	j.kunci.nonaktifkan()
+	pDestroyWindow.Call(j.hwnd)
+}
+
+// Kirim menjalankan fn di thread UI (aman dipanggil dari goroutine mana saja).
+func (j *Jendela) Kirim(fn func()) {
+	j.mu.Lock()
+	j.antrean = append(j.antrean, fn)
+	j.mu.Unlock()
+	pPostMessageW.Call(j.hwnd, wmJalankan, 0, 0)
+}
+
+func (j *Jendela) jalankanAntrean() {
+	j.mu.Lock()
+	daftar := j.antrean
+	j.antrean = nil
+	j.mu.Unlock()
+	for _, fn := range daftar {
+		fn()
+	}
+}
+
+// AktifkanKunci menyalakan penguncian sistem (thread UI).
+func (j *Jendela) AktifkanKunci(o OpsiKunci) error { return j.kunci.aktifkan(o) }
+
+// NonaktifkanKunci mematikan penguncian dan memulihkan pengaturan sistem.
+func (j *Jendela) NonaktifkanKunci() { j.kunci.nonaktifkan() }
+
+// Terkunci menandakan penguncian sedang aktif.
+func (j *Jendela) Terkunci() bool { return j.kunci.aktif }
+
+// JumlahMonitor yang terpasang.
+func (j *Jendela) JumlahMonitor() int { return jumlahMonitor() }
+
+// BersihkanClipboard mengosongkan papan klip.
+func (j *Jendela) BersihkanClipboard() { bersihkanClipboard(j.hwnd) }
+
+// ---- prosedur jendela -------------------------------------------------------
+
+func wndProc(hwnd, pesan, wParam, lParam uintptr) uintptr {
+	j := aktif
+	if j == nil || j.hwnd != hwnd {
+		r, _, _ := pDefWindowProcW.Call(hwnd, pesan, wParam, lParam)
+		return r
+	}
+	switch uint32(pesan) {
+	case wmJalankan:
+		j.jalankanAntrean()
+		return 0
+	case wmSize:
+		if j.cr != nil && j.siap {
+			j.cr.Resize()
+		}
+		return 0
+	case wmMove:
+		if j.cr != nil && j.siap {
+			_ = j.cr.NotifyParentWindowPositionChanged()
+		}
+	case wmSetFocus:
+		j.Fokus()
+		return 0
+	case wmClose:
+		if j.p.MintaTutup != nil {
+			j.p.MintaTutup()
+		}
+		return 0 // jangan biarkan Windows menutup jendela sendiri
+	case wmDestroy:
+		j.kunci.nonaktifkan()
+		pPostQuitMessage.Call(0)
+		return 0
+	case wmSysCommand:
+		switch wParam & 0xFFF0 {
+		case scClose, scMinimize, scMaximize, scMove, scSize, scKeyMenu, scTaskList, scScreenSave, scMonitorPower:
+			return 0
+		}
+	case wmTimer:
+		if wParam == idTimerJaga {
+			j.kunci.jaga()
+			return 0
+		}
+	case wmDisplayChange:
+		j.pasLayar()
+		return 0
+	case wmQueryEndSession:
+		return 1 // izinkan komputer dimatikan
+	case wmEndSession:
+		if wParam != 0 {
+			j.kunci.nonaktifkan()
+		}
+		return 0
+	}
+	r, _, _ := pDefWindowProcW.Call(hwnd, pesan, wParam, lParam)
+	return r
+}
+
+// pasLayar menyesuaikan jendela ke monitor (setelah resolusi berubah).
+func (j *Jendela) pasLayar() {
+	k := kotakMonitor(j.hwnd)
+	sisip := hwndNoTopmost
+	if j.kunci.aktif {
+		sisip = hwndTopmost
+	}
+	pSetWindowPos.Call(j.hwnd, sisip, uintptr(k.Left), uintptr(k.Top),
+		uintptr(k.Right-k.Left), uintptr(k.Bottom-k.Top), swpShowWindow|swpFrameChanged)
+}

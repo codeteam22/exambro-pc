@@ -1,0 +1,1223 @@
+// Package inti mengatur alur aplikasi: beranda → pemeriksaan perangkat →
+// ujian terkunci → keluar, plus pelanggaran, sandi pengawas, dan pembaruan.
+// Seluruh keadaan hanya diubah di thread UI; goroutine latar belakang
+// mengirim hasilnya lewat Jendela.Kirim.
+package inti
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/codeteam22/exambro-pc/internal/aset"
+	"github.com/codeteam22/exambro-pc/internal/jendela"
+	"github.com/codeteam22/exambro-pc/internal/konfig"
+	"github.com/codeteam22/exambro-pc/internal/pembaruan"
+	"github.com/codeteam22/exambro-pc/internal/sistem"
+	"github.com/codeteam22/exambro-pc/internal/versi"
+)
+
+const (
+	namaInstance     = "UjianOnlinePC"
+	benderaTerangkat = "--terangkat"
+)
+
+type keadaanPembaruan struct {
+	Aktif     bool   `json:"aktif"`
+	Memeriksa bool   `json:"memeriksa"`
+	Ada       bool   `json:"ada"`
+	Wajib     bool   `json:"wajib"`
+	Memasang  bool   `json:"memasang"`
+	Persen    int    `json:"persen"`
+	Versi     string `json:"versi"`
+	Catatan   string `json:"catatan"`
+	Galat     string `json:"galat"`
+	hasil     *pembaruan.Hasil
+}
+
+// Aplikasi keadaan global aplikasi.
+type Aplikasi struct {
+	j          *jendela.Jendela
+	k          *konfig.Konfig
+	statusK    konfig.Status
+	galatK     string
+	basis      string // http://127.0.0.1:port
+	versiMesin string
+	namaOS     string
+
+	modeUjian     bool
+	urlUjian      string
+	urlTerakhir   string
+	hostLain      string
+	urlLain       string
+	pelanggaran   int
+	totalLanggar  int
+	terkunci      bool
+	pesanKunci    string
+	appDilapor    map[string]bool
+	hentiPantau   chan struct{}
+	tolakTerakhir time.Time
+
+	pembaru *pembaruan.Pembaru
+	pemb    keadaanPembaruan
+
+	gagalSandi int
+	jedaSandi  time.Time
+
+	// hasil uji di beranda (JavaScript): webcam & ukuran layar
+	kamera *statusKamera
+	layar  *ukuranLayar
+	// hash sandi dari berkas cadangan yang baru diimpor (belum disimpan)
+	sandiImpor string
+
+	mulaiOtomatis string // --mulai=URL: langsung masuk ujian setelah beranda siap
+}
+
+// Jalankan titik masuk aplikasi. Harus dipanggil dari goroutine utama yang
+// sudah dikunci ke thread OS (runtime.LockOSThread di init main).
+func Jalankan() int {
+	for _, a := range os.Args[1:] {
+		switch a {
+		case "--pulihkan":
+			if jendela.Pulihkan() {
+				sistem.Pesan("Ujian Online", "Pengaturan sistem (Task Manager, dll.) sudah dipulihkan.", false)
+			} else {
+				sistem.Pesan("Ujian Online", "Tidak ada pengaturan sistem yang perlu dipulihkan.", false)
+			}
+			return 0
+		case "--versi", "-v":
+			fmt.Println(versi.Versi)
+			return 0
+		}
+	}
+
+	tunggu := time.Duration(0)
+	if slices.Contains(os.Args[1:], pembaruan.BenderaSetelahPembaruan) || slices.Contains(os.Args[1:], benderaTerangkat) {
+		tunggu = 20 * time.Second
+	}
+	// Minta hak Administrator (sekali, lewat UAC) bila diatur pengawas.
+	if runtime.GOOS == "windows" && !sistem.Admin() && !slices.Contains(os.Args[1:], benderaTerangkat) {
+		if k, _, _ := konfig.Muat(); k.MintaAdmin {
+			args := append([]string{benderaTerangkat}, os.Args[1:]...)
+			if err := sistem.JalankanSebagaiAdmin(args); err == nil {
+				return 0
+			}
+			// ditolak → lanjut tanpa hak admin (penguncian sebagian)
+		}
+	}
+	if !sistem.KunciInstance(namaInstance, tunggu) {
+		sistem.Pesan("Ujian Online", "Aplikasi ujian sudah berjalan.", false)
+		return 1
+	}
+	// Proses lama (sebelum pembaruan) sudah keluar karena kunci instance
+	// sudah kita pegang → file .lama kini bisa dihapus.
+	pembaruan.BersihkanSisa()
+
+	dataDir := folderData()
+	siapkanLog(dataDir)
+	log.Printf("=== mulai versi %s (%s) ===", versi.Versi, pembaruan.Platform())
+	if jendela.Pulihkan() {
+		log.Printf("pengaturan sistem dari sesi sebelumnya yang terhenti mendadak telah dipulihkan")
+	}
+
+	versiMesin, err := jendela.Prasyarat()
+	if err != nil {
+		log.Printf("prasyarat: %v", err)
+		if sistem.Tanya("Ujian Online", err.Error()+".\n\nUnduh dan pasang sekarang?") {
+			sistem.BukaTautan(jendela.TautanPrasyarat)
+		}
+		return 1
+	}
+
+	a := &Aplikasi{versiMesin: versiMesin, namaOS: sistem.NamaOS()}
+	for _, arg := range os.Args[1:] {
+		if v, ok := strings.CutPrefix(arg, "--mulai="); ok {
+			a.mulaiOtomatis = v
+		}
+	}
+	a.k, a.statusK, err = konfig.Muat()
+	if err != nil {
+		a.galatK = "Konfigurasi: " + err.Error()
+		log.Printf("konfig: %v", err)
+	}
+	a.aturPembaru()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		sistem.Pesan("Ujian Online", "Tidak dapat membuka server lokal: "+err.Error(), true)
+		return 1
+	}
+	a.basis = "http://" + ln.Addr().String()
+	go func() { _ = (&http.Server{Handler: aset.Penangan(), ReadHeaderTimeout: 5 * time.Second}).Serve(ln) }()
+
+	q := func(s string) string { b, _ := json.Marshal(s); return string(b) }
+	opsi := jendela.Opsi{
+		Judul:             a.k.NamaAplikasi,
+		UserAgentTambahan: uaTambahan(a.k.UserAgentTambahan),
+		DevTools:          a.k.ModePengembang,
+		IzinkanZoom:       a.k.IzinkanZoom,
+		IzinkanKamera:     a.k.IzinkanKamera,
+		AsalAman:          asalHTTP(a.k.Server),
+		AbaikanSertifikat: a.k.AbaikanSertifikat,
+		FolderData:        filepath.Join(dataDir, "peramban"),
+		SkripAwal: aset.SkripSuntik(map[string]string{
+			"BASIS": q(a.basis), "VERSI": q(versi.Versi), "PLATFORM": q(runtime.GOOS), "NAMA": q(a.k.NamaAplikasi),
+		}),
+	}
+	j, loop, err := jendela.Jalankan(opsi, a.penanganan())
+	if err != nil {
+		sistem.Pesan("Ujian Online", "Gagal membuat jendela: "+err.Error(), true)
+		return 1
+	}
+	a.j = j
+	if err := loop(); err != nil {
+		log.Printf("mesin peramban: %v", err)
+		sistem.Pesan("Ujian Online", "Mesin peramban gagal dimuat:\n"+err.Error(), true)
+		jendela.Pulihkan()
+		return 1
+	}
+	log.Printf("=== selesai ===")
+	return 0
+}
+
+// asalHTTP asal (skema://host:port) server http:// untuk izin kamera.
+func asalHTTP(daftar []konfig.Server) []string {
+	var hasil []string
+	for _, s := range daftar {
+		u, err := url.Parse(s.URL)
+		if err != nil || u.Scheme != "http" {
+			continue
+		}
+		asal := "http://" + u.Host
+		if !slices.Contains(hasil, asal) {
+			hasil = append(hasil, asal)
+		}
+	}
+	return hasil
+}
+
+func uaTambahan(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" || strings.Contains(s, "/") {
+		return s
+	}
+	return s + "/" + versi.Versi
+}
+
+func folderData() string {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		dir = os.TempDir()
+	}
+	d := filepath.Join(dir, "UjianOnlinePC")
+	_ = os.MkdirAll(d, 0o700)
+	return d
+}
+
+func siapkanLog(dataDir string) {
+	dir := filepath.Join(dataDir, "log")
+	_ = os.MkdirAll(dir, 0o700)
+	// simpan log 30 hari terakhir
+	if ent, err := os.ReadDir(dir); err == nil {
+		batas := time.Now().AddDate(0, 0, -30)
+		for _, e := range ent {
+			if info, err := e.Info(); err == nil && info.ModTime().Before(batas) {
+				_ = os.Remove(filepath.Join(dir, e.Name()))
+			}
+		}
+	}
+	f, err := os.OpenFile(filepath.Join(dir, time.Now().Format("2006-01-02")+".log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err == nil {
+		log.SetOutput(f)
+	}
+}
+
+func (a *Aplikasi) penanganan() jendela.Penanganan {
+	return jendela.Penanganan{
+		Siap: func() {
+			a.j.Navigasi(a.basis + "/")
+			a.periksaPembaruan()
+		},
+		Pesan:           a.terimaPesan,
+		IzinkanNavigasi: a.izinkanNavigasi,
+		NavigasiSelesai: a.navigasiSelesai,
+		Pelanggaran:     a.langgar,
+		Info:            func(p string) { a.kirim(map[string]any{"jenis": "toast", "pesan": p, "tipe": "waspada"}) },
+		MintaTutup: func() {
+			if a.modeUjian {
+				a.kirim(map[string]any{"jenis": "minta_sandi_keluar"})
+			} else {
+				a.keluarAplikasi()
+			}
+		},
+	}
+}
+
+// kirim mengirim objek ke halaman (window.__exambroTerima).
+func (a *Aplikasi) kirim(o any) {
+	b, err := json.Marshal(o)
+	if err != nil {
+		return
+	}
+	a.j.Eval("window.__exambroTerima&&window.__exambroTerima(" + string(b) + ")")
+}
+
+// ---- pesan dari halaman -------------------------------------------------------
+
+type pesanMasuk struct {
+	Aksi            string          `json:"aksi"`
+	URL             string          `json:"url"`
+	Sandi           string          `json:"sandi"`
+	SandiBaru       string          `json:"sandi_baru"`
+	Konfig          json.RawMessage `json:"konfig"`
+	Kamera          *statusKamera   `json:"kamera"`
+	Layar           *ukuranLayar    `json:"layar"`
+	SertakanSandi   bool            `json:"sertakan_sandi"`
+	PakaiSandiImpor bool            `json:"pakai_sandi_impor"`
+	Status          string          `json:"status"`
+	Detail          string          `json:"detail"`
+}
+
+type statusKamera struct {
+	OK     bool   `json:"ok"`
+	Detail string `json:"detail"`
+}
+
+type ukuranLayar struct {
+	Lebar  int `json:"lebar"`
+	Tinggi int `json:"tinggi"`
+}
+
+func (a *Aplikasi) terimaPesan(sumber, isi string) {
+	var m pesanMasuk
+	if json.Unmarshal([]byte(isi), &m) != nil {
+		return
+	}
+	lokal := sumber == a.basis || strings.HasPrefix(sumber, a.basis+"/")
+	beranda := false
+	if u, err := url.Parse(sumber); err == nil && lokal {
+		beranda = u.Path == "/" || u.Path == "/beranda.html"
+	}
+	// Aksi beranda hanya dari halaman beranda lokal & sebelum ujian.
+	bolehBeranda := beranda && !a.modeUjian
+
+	switch m.Aksi {
+	case "siap":
+		if bolehBeranda {
+			// pemeriksaan diminta halaman sendiri (aksi "cek") setelah
+			// menguji webcam & layar.
+			a.kirimKeadaan()
+			if u := a.mulaiOtomatis; u != "" {
+				a.mulaiOtomatis = ""
+				a.mulaiUjian(u)
+			}
+		} else {
+			a.kirimStatus()
+		}
+	case "cek":
+		if bolehBeranda {
+			if m.Kamera != nil {
+				a.kamera = m.Kamera
+			}
+			if m.Layar != nil {
+				a.layar = m.Layar
+			}
+			a.kirimPemeriksaan()
+		}
+	case "tes_koneksi":
+		if bolehBeranda {
+			a.tesKoneksi(m.URL)
+		}
+	case "tutup_terlarang":
+		if bolehBeranda {
+			daftar := a.k.Salin().AplikasiTerlarang
+			go func() {
+				_, gagal := sistem.TutupTerlarang(daftar)
+				time.Sleep(400 * time.Millisecond)
+				a.j.Kirim(func() {
+					if len(gagal) > 0 {
+						a.kirimToastBeranda("Gagal menutup: " + strings.Join(gagal, ", ") + ". Tutup manual atau jalankan sebagai Administrator.")
+					}
+					a.kirimPemeriksaan()
+				})
+			}()
+		}
+	case "mulai":
+		if bolehBeranda {
+			a.mulaiUjian(m.URL)
+		}
+	case "pengaturan_buka":
+		if bolehBeranda {
+			a.bukaPengaturan(m.Sandi)
+		}
+	case "pengaturan_simpan":
+		if bolehBeranda {
+			a.simpanPengaturan(m)
+		}
+	case "pengaturan_ekspor":
+		if bolehBeranda {
+			a.eksporPengaturan(m)
+		}
+	case "pengaturan_impor":
+		if bolehBeranda {
+			a.imporPengaturan(m.Sandi)
+		}
+	case "kamera":
+		// laporan dari pratinjau webcam di halaman ujian
+		if a.modeUjian && !lokal && a.k.WajibWebcam {
+			switch m.Status {
+			case "mati":
+				a.langgar("kamera", m.Detail)
+			case "tidak_didukung":
+				log.Printf("webcam tidak tersedia di %s (alamat http:// di luar daftar server)", m.Detail)
+			}
+		}
+	case "perbarui":
+		if bolehBeranda {
+			a.pasangPembaruan()
+		}
+	case "keluar_beranda":
+		if bolehBeranda {
+			a.keluarAplikasi()
+		}
+	case "keluar":
+		if !a.modeUjian {
+			if bolehBeranda {
+				a.keluarAplikasi()
+			}
+			return
+		}
+		if ok, pesan := a.cekSandi(m.Sandi); ok {
+			log.Printf("keluar ujian dengan sandi pengawas (pelanggaran total %d)", a.totalLanggar)
+			a.keluarAplikasi()
+		} else {
+			a.kirim(map[string]any{"jenis": "keluar", "ok": false, "pesan": pesan})
+		}
+	case "keluar_web":
+		switch {
+		case a.modeUjian && a.k.IzinkanKeluarDariWeb && !lokal:
+			log.Printf("keluar ujian atas permintaan web %s (pelanggaran total %d)", sumber, a.totalLanggar)
+			a.keluarAplikasi()
+		case !a.modeUjian && beranda:
+			a.keluarAplikasi()
+		default:
+			a.kirim(map[string]any{"jenis": "minta_sandi_keluar"})
+		}
+	case "buka_kunci":
+		if !a.terkunci {
+			a.kirimStatus()
+			return
+		}
+		if ok, pesan := a.cekSandi(m.Sandi); ok {
+			log.Printf("kunci dibuka pengawas setelah %d pelanggaran", a.pelanggaran)
+			a.terkunci = false
+			a.pelanggaran = 0
+			a.kirim(map[string]any{"jenis": "buka", "ok": true, "maks": a.k.MaksPelanggaran})
+		} else {
+			a.kirim(map[string]any{"jenis": "buka", "ok": false, "pesan": pesan})
+		}
+	case "beranda_ujian":
+		if a.modeUjian {
+			a.j.Navigasi(a.urlUjian)
+		}
+	case "coba_lagi":
+		if a.modeUjian {
+			tujuan := a.urlTerakhir
+			if tujuan == "" {
+				tujuan = a.urlUjian
+			}
+			a.j.Navigasi(tujuan)
+		}
+	}
+}
+
+func (a *Aplikasi) kirimToastBeranda(p string) {
+	a.kirim(map[string]any{"jenis": "mulai_gagal", "pesan": p})
+}
+
+func (a *Aplikasi) kirimKeadaan() {
+	k := a.k
+	a.kirim(map[string]any{
+		"jenis":           "keadaan",
+		"aplikasi":        k.NamaAplikasi,
+		"sekolah":         k.NamaSekolah,
+		"versi":           versi.Versi,
+		"os":              a.namaOS,
+		"mesin":           a.versiMesin,
+		"server":          k.Server,
+		"kunci_server":    k.KunciServer,
+		"sandi_diatur":    k.SandiDiatur(),
+		"status_konfig":   a.statusK,
+		"galat_konfig":    a.galatK,
+		"mode_pengembang": k.ModePengembang,
+		"maks":            k.MaksPelanggaran,
+		"wajib_webcam":    k.WajibWebcam,
+		"izinkan_kamera":  k.IzinkanKamera,
+		"komputer":        namaKomputer(),
+		"ip":              ipKomputer(),
+		"url_lain":        a.urlLain,
+		"pembaruan":       a.pemb,
+	})
+}
+
+func (a *Aplikasi) kirimStatus() {
+	a.kirim(map[string]any{
+		"jenis":       "status",
+		"terkunci":    a.terkunci,
+		"pesan_kunci": a.pesanKunci,
+		"pelanggaran": a.pelanggaran,
+		"maks":        a.k.MaksPelanggaran,
+		"webcam":      a.modeUjian && a.k.WajibWebcam,
+	})
+}
+
+func namaKomputer() string {
+	n, _ := os.Hostname()
+	return n
+}
+
+func ipKomputer() string {
+	ip, _ := sistem.Jaringan()
+	return ip
+}
+
+// ---- pemeriksaan perangkat -----------------------------------------------------
+
+type itemCek struct {
+	Kode   string `json:"kode"`
+	Judul  string `json:"judul"`
+	Status string `json:"status"` // ok | peringatan | gagal
+	Detail string `json:"detail"`
+}
+
+type hasilCek struct {
+	Jenis      string    `json:"jenis"`
+	Item       []itemCek `json:"item"`
+	Terlarang  []string  `json:"terlarang"`
+	BolehMulai bool      `json:"boleh_mulai"`
+}
+
+// infoUji hasil uji dari halaman beranda (kamera & layar diuji JavaScript).
+type infoUji struct {
+	kamera *statusKamera
+	layar  *ukuranLayar
+}
+
+func (a *Aplikasi) infoUji() infoUji { return infoUji{a.kamera, a.layar} }
+
+// hitungPemeriksaan aman dijalankan di goroutine (k = salinan).
+func hitungPemeriksaan(k *konfig.Konfig, monitor int, versiMesin, namaOS string, uji infoUji) hasilCek {
+	h := hasilCek{Jenis: "pemeriksaan"}
+	tambah := func(kode, judul, status, detail string) {
+		h.Item = append(h.Item, itemCek{kode, judul, status, detail})
+	}
+	tingkat := func(tolak bool) string {
+		if tolak {
+			return "gagal"
+		}
+		return "peringatan"
+	}
+
+	tambah("os", "Sistem operasi", "ok", namaOS)
+	tambah("mesin", "Mesin peramban", "ok", mesinLabel()+" "+versiMesin)
+
+	if ip, _ := sistem.Jaringan(); ip != "" {
+		tambah("jaringan", "Jaringan", "ok", "Terhubung — alamat IP "+ip)
+	} else {
+		tambah("jaringan", "Jaringan", "peringatan", "Tidak terhubung ke jaringan. Periksa kabel LAN atau Wi-Fi.")
+	}
+
+	if l := uji.layar; l != nil && l.Lebar > 0 {
+		ukuran := fmt.Sprintf("%d × %d piksel", l.Lebar, l.Tinggi)
+		if l.Lebar < 1024 || l.Tinggi < 700 {
+			tambah("layar", "Resolusi layar", "peringatan", ukuran+" — terlalu kecil, soal bisa terpotong (minimal 1024 × 700)")
+		} else {
+			tambah("layar", "Resolusi layar", "ok", ukuran)
+		}
+	}
+
+	if monitor > 1 {
+		tambah("monitor", "Monitor", tingkat(k.TolakMultiMonitor), fmt.Sprintf("%d monitor terdeteksi — lepaskan monitor/proyektor tambahan", monitor))
+	} else {
+		tambah("monitor", "Monitor", "ok", "1 monitor")
+	}
+
+	if ada, persen, mengisi := sistem.Baterai(); ada {
+		switch {
+		case mengisi:
+			tambah("baterai", "Daya", "ok", fmt.Sprintf("Baterai %d%%, sedang diisi", persen))
+		case persen < 30:
+			tambah("baterai", "Daya", "peringatan", fmt.Sprintf("Baterai tinggal %d%% dan tidak diisi — colokkan pengisi daya", persen))
+		default:
+			tambah("baterai", "Daya", "ok", fmt.Sprintf("Baterai %d%% — sebaiknya colokkan pengisi daya", persen))
+		}
+	} else {
+		tambah("baterai", "Daya", "ok", "Listrik langsung (tanpa baterai)")
+	}
+
+	if k.WajibWebcam {
+		switch {
+		case uji.kamera == nil:
+			tambah("kamera", "Webcam", "gagal", "Belum diperiksa")
+		case uji.kamera.OK:
+			tambah("kamera", "Webcam", "ok", uji.kamera.Detail)
+		default:
+			tambah("kamera", "Webcam", "gagal", uji.kamera.Detail)
+		}
+	}
+
+	if sistem.SesiRemote() {
+		tambah("remote", "Akses jarak jauh", tingkat(k.TolakRemoteDesktop), "Aplikasi dijalankan lewat Remote Desktop")
+	} else {
+		tambah("remote", "Akses jarak jauh", "ok", "Tidak ada sesi remote")
+	}
+
+	if vm, info := sistem.MesinVirtual(); vm {
+		tambah("vm", "Mesin virtual", tingkat(k.TolakMesinVirtual), "Terdeteksi: "+info)
+	} else {
+		tambah("vm", "Mesin virtual", "ok", "Komputer fisik")
+	}
+
+	if runtime.GOOS == "windows" {
+		if sistem.Admin() {
+			tambah("admin", "Hak akses", "ok", "Administrator — penguncian penuh (Task Manager & layar Ctrl+Alt+Del dimatikan)")
+		} else {
+			tambah("admin", "Hak akses", "peringatan", "Pengguna biasa — Task Manager dari Ctrl+Alt+Del tidak bisa dimatikan, hanya ditutup paksa. Aktifkan \"Minta hak Administrator\" di Pengaturan.")
+		}
+	}
+
+	var nama []string
+	for _, p := range sistem.CariTerlarang(k.AplikasiTerlarang) {
+		if !slices.Contains(nama, p.Nama) {
+			nama = append(nama, p.Nama)
+		}
+	}
+	h.Terlarang = nama
+	switch {
+	case len(nama) == 0:
+		tambah("aplikasi", "Aplikasi terlarang", "ok", "Tidak ada yang berjalan")
+	case k.TutupAplikasiTerlarang:
+		tambah("aplikasi", "Aplikasi terlarang", "peringatan", "Akan ditutup otomatis saat ujian dimulai: "+strings.Join(nama, ", "))
+	default:
+		tambah("aplikasi", "Aplikasi terlarang", "gagal", "Tutup dulu: "+strings.Join(nama, ", "))
+	}
+
+	switch {
+	case k.ModePengembang:
+		tambah("mode", "Mode pengembang", "peringatan", "Penguncian sistem dimatikan")
+	case !k.SandiDiatur():
+		tambah("sandi", "Sandi pengawas", "gagal", "Belum dibuat — buka Pengaturan")
+	}
+
+	h.BolehMulai = true
+	for _, it := range h.Item {
+		if it.Status == "gagal" {
+			h.BolehMulai = false
+		}
+	}
+	return h
+}
+
+func mesinLabel() string {
+	if runtime.GOOS == "windows" {
+		return "Edge WebView2"
+	}
+	return "WebKitGTK"
+}
+
+func (a *Aplikasi) kirimPemeriksaan() {
+	k, mon, uji := a.k.Salin(), a.j.JumlahMonitor(), a.infoUji()
+	go func() {
+		h := hitungPemeriksaan(k, mon, a.versiMesin, a.namaOS, uji)
+		a.j.Kirim(func() {
+			if !a.modeUjian {
+				a.kirim(h)
+			}
+		})
+	}()
+}
+
+// ---- ujian ---------------------------------------------------------------------
+
+// mulaiUjian: alamat tanpa http:// atau https:// dideteksi dulu di latar
+// belakang (coba HTTPS, lalu HTTP).
+func (a *Aplikasi) mulaiUjian(raw string) {
+	if a.modeUjian {
+		return
+	}
+	if tanpaSkema(raw) {
+		kl := a.klien()
+		go func() {
+			u := kl.tentukanURL(raw)
+			a.j.Kirim(func() { a.mulaiDengan(raw, u) })
+		}()
+		return
+	}
+	a.mulaiDengan(raw, konfig.NormalisasiURL(raw))
+}
+
+func (a *Aplikasi) mulaiDengan(raw, u string) {
+	gagal := func(p string, cek *hasilCek) {
+		a.kirim(map[string]any{"jenis": "mulai_gagal", "pesan": p, "cek": cek})
+	}
+	if a.modeUjian {
+		return
+	}
+	if u == "" {
+		gagal("Alamat server tidak sah.", nil)
+		return
+	}
+	dariDaftar := slices.ContainsFunc(a.k.Server, func(s konfig.Server) bool { return s.URL == u })
+	if a.k.KunciServer && !dariDaftar {
+		gagal("Server harus dipilih dari daftar.", nil)
+		return
+	}
+	if a.pemb.Ada && a.pemb.Wajib {
+		gagal("Pasang pembaruan wajib terlebih dahulu.", nil)
+		return
+	}
+	k := a.k.Salin()
+	if k.TutupAplikasiTerlarang {
+		if _, g := sistem.TutupTerlarang(k.AplikasiTerlarang); len(g) > 0 {
+			time.Sleep(300 * time.Millisecond)
+		}
+	}
+	cek := hitungPemeriksaan(k, a.j.JumlahMonitor(), a.versiMesin, a.namaOS, a.infoUji())
+	if !cek.BolehMulai {
+		var alasan []string
+		for _, it := range cek.Item {
+			if it.Status == "gagal" {
+				alasan = append(alasan, "• "+it.Judul+": "+it.Detail)
+			}
+		}
+		gagal("Ujian belum dapat dimulai:\n"+strings.Join(alasan, "\n"), &cek)
+		return
+	}
+
+	if !k.ModePengembang {
+		if err := a.j.AktifkanKunci(jendela.OpsiKunci{
+			BlokirSalinTempel: k.BlokirSalinTempel,
+			PantauMonitor:     k.TolakMultiMonitor,
+		}); err != nil {
+			log.Printf("aktifkan kunci: %v", err)
+			gagal("Gagal mengunci sistem: "+err.Error(), nil)
+			return
+		}
+	}
+	a.modeUjian = true
+	a.urlUjian, a.urlTerakhir = u, u
+	a.hostLain = ""
+	if !dariDaftar {
+		a.hostLain = konfig.HostDari(u)
+		a.urlLain = raw
+	}
+	a.pelanggaran, a.totalLanggar, a.terkunci = 0, 0, false
+	a.appDilapor = map[string]bool{}
+	a.mulaiPantau(k)
+	log.Printf("ujian dimulai: %s (kunci=%v)", u, !k.ModePengembang)
+	a.j.Navigasi(u)
+}
+
+// mulaiPantau menutup aplikasi terlarang yang dibuka selama ujian.
+func (a *Aplikasi) mulaiPantau(k *konfig.Konfig) {
+	if a.hentiPantau != nil {
+		close(a.hentiPantau)
+	}
+	henti := make(chan struct{})
+	a.hentiPantau = henti
+	daftar, tutup := k.AplikasiTerlarang, k.TutupAplikasiTerlarang
+	go func() {
+		t := time.NewTicker(2 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-henti:
+				return
+			case <-t.C:
+			}
+			ditemukan := sistem.CariTerlarang(daftar)
+			if len(ditemukan) == 0 {
+				continue
+			}
+			var nama []string
+			if tutup {
+				t, g := sistem.TutupTerlarang(daftar)
+				nama = append(t, g...)
+			} else {
+				for _, p := range ditemukan {
+					nama = append(nama, p.Nama)
+				}
+			}
+			a.j.Kirim(func() {
+				for _, n := range nama {
+					kunci := strings.ToLower(n)
+					if a.appDilapor[kunci] {
+						continue
+					}
+					a.appDilapor[kunci] = true
+					a.langgar("aplikasi", n)
+				}
+			})
+		}
+	}()
+}
+
+func (a *Aplikasi) langgar(jenis, detail string) {
+	if !a.modeUjian {
+		return
+	}
+	a.pelanggaran++
+	a.totalLanggar++
+	var pesan string
+	switch jenis {
+	case "fokus":
+		pesan = "Pelanggaran: Anda meninggalkan jendela ujian."
+	case "monitor":
+		pesan = "Pelanggaran: monitor tambahan terdeteksi. Lepaskan monitor tambahan."
+	case "aplikasi":
+		pesan = "Pelanggaran: aplikasi terlarang dibuka (" + detail + ")."
+	case "kamera":
+		pesan = "Pelanggaran: webcam terputus atau tertutup. Pastikan webcam menyala."
+	default:
+		pesan = "Pelanggaran: " + detail
+	}
+	log.Printf("PELANGGARAN #%d [%s] %s", a.totalLanggar, jenis, detail)
+	maks := a.k.MaksPelanggaran
+	a.kirim(map[string]any{"jenis": "pelanggaran", "jenis_pelanggaran": jenis, "jumlah": a.pelanggaran, "maks": maks, "pesan": pesan})
+	if maks > 0 && a.pelanggaran >= maks && !a.terkunci {
+		a.terkunci = true
+		a.pesanKunci = fmt.Sprintf("Ujian dikunci karena %d pelanggaran. Panggil pengawas untuk membuka.", a.pelanggaran)
+		log.Printf("ujian DIKUNCI setelah %d pelanggaran", a.pelanggaran)
+		a.kirim(map[string]any{"jenis": "kunci", "pesan": a.pesanKunci})
+	}
+}
+
+func (a *Aplikasi) cekSandi(s string) (bool, string) {
+	if !a.k.SandiDiatur() {
+		return true, "" // hanya mungkin di mode pengembang
+	}
+	if sisa := time.Until(a.jedaSandi); sisa > 0 {
+		return false, fmt.Sprintf("Terlalu banyak percobaan. Tunggu %d detik.", int(sisa.Seconds())+1)
+	}
+	if a.k.CekSandi(s) {
+		a.gagalSandi = 0
+		return true, ""
+	}
+	a.gagalSandi++
+	log.Printf("sandi pengawas salah (%d)", a.gagalSandi)
+	if a.gagalSandi >= 5 {
+		a.gagalSandi = 0
+		a.jedaSandi = time.Now().Add(time.Minute)
+		return false, "Sandi salah 5 kali. Tunggu 60 detik."
+	}
+	return false, "Sandi salah."
+}
+
+func (a *Aplikasi) keluarAplikasi() {
+	if a.hentiPantau != nil {
+		close(a.hentiPantau)
+		a.hentiPantau = nil
+	}
+	a.modeUjian = false
+	a.j.NonaktifkanKunci()
+	a.j.Tutup()
+}
+
+// ---- navigasi --------------------------------------------------------------------
+
+func (a *Aplikasi) izinkanNavigasi(raw string, jendelaBaru bool) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	switch u.Scheme {
+	case "about":
+		return raw == "about:blank" || strings.HasPrefix(raw, "about:srcdoc")
+	case "blob", "data":
+		return a.modeUjian
+	case "http", "https":
+	default:
+		a.tolak(raw) // file:, ms-settings:, mailto:, zoommtg: ... bisa membuka aplikasi lain
+		return false
+	}
+	if raw == a.basis || strings.HasPrefix(raw, a.basis+"/") {
+		if !a.modeUjian {
+			return true
+		}
+		return u.Path == "/galat" || u.Path == "/galat.html"
+	}
+	if !a.modeUjian {
+		return false
+	}
+	if a.k.HostDiizinkan(u.Hostname(), a.hostLain) {
+		return true
+	}
+	a.tolak(raw)
+	return false
+}
+
+func (a *Aplikasi) tolak(raw string) {
+	log.Printf("navigasi diblokir: %s", raw)
+	if !a.modeUjian || time.Since(a.tolakTerakhir) < 2*time.Second {
+		return
+	}
+	a.tolakTerakhir = time.Now()
+	host := raw
+	if u, err := url.Parse(raw); err == nil && u.Host != "" {
+		host = u.Host
+	}
+	a.j.Kirim(func() {
+		a.kirim(map[string]any{"jenis": "toast", "tipe": "waspada", "pesan": "Alamat diblokir selama ujian: " + host})
+	})
+}
+
+func (a *Aplikasi) navigasiSelesai(raw string, sukses bool, kode int) {
+	lokal := raw == a.basis || strings.HasPrefix(raw, a.basis+"/")
+	if sukses {
+		if a.modeUjian && !lokal && strings.HasPrefix(raw, "http") {
+			a.urlTerakhir = raw
+		}
+		return
+	}
+	const dibatalkan = 14 // COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED
+	if !a.modeUjian || lokal || kode == dibatalkan {
+		return
+	}
+	tujuan := raw
+	if tujuan == "" || !strings.HasPrefix(tujuan, "http") {
+		tujuan = a.urlTerakhir
+	}
+	a.urlTerakhir = tujuan
+	log.Printf("gagal memuat %s (kode %d)", tujuan, kode)
+	a.j.Navigasi(a.basis + "/galat?u=" + url.QueryEscape(tujuan) + "&k=" + strconv.Itoa(kode))
+}
+
+// ---- pengaturan -------------------------------------------------------------------
+
+func (a *Aplikasi) bukaPengaturan(sandi string) {
+	if a.k.SandiDiatur() {
+		if ok, pesan := a.cekSandi(sandi); !ok {
+			a.kirim(map[string]any{"jenis": "pengaturan", "ok": false, "pesan": pesan})
+			return
+		}
+	}
+	a.sandiImpor = ""
+	salin := a.k.Salin()
+	salin.SandiPengawas, salin.Segel = "", ""
+	a.kirim(map[string]any{
+		"jenis": "pengaturan", "ok": true, "konfig": salin, "sandi_diatur": a.k.SandiDiatur(),
+		"aplikasi_bawaan": konfig.AplikasiTerlarangBawaan, "repo_bawaan": versi.Repo, "versi": versi.Versi,
+	})
+}
+
+// bangunKonfig memvalidasi isi formulir pengaturan dan menggabungkannya
+// dengan konfigurasi tersimpan (hash sandi tidak pernah datang dari halaman).
+func (a *Aplikasi) bangunKonfig(raw json.RawMessage) (*konfig.Konfig, string) {
+	baru := a.k.Salin()
+	if err := json.Unmarshal(raw, baru); err != nil {
+		return nil, "Data pengaturan tidak sah."
+	}
+	baru.SandiPengawas, baru.Segel = a.k.SandiPengawas, ""
+	for _, s := range baru.Server {
+		if konfig.NormalisasiURL(s.URL) == "" {
+			return nil, "Alamat server tidak sah: " + s.URL
+		}
+	}
+	if r := strings.TrimSpace(baru.RepoGitHub); r != "" && strings.Count(r, "/") != 1 {
+		return nil, "Repo GitHub harus berformat pemilik/repo."
+	}
+	if baru.URLPembaruan != "" && konfig.NormalisasiURL(baru.URLPembaruan) == "" {
+		return nil, "Alamat cermin pembaruan tidak sah."
+	}
+	if baru.WajibWebcam {
+		baru.IzinkanKamera = true
+	}
+	return baru, ""
+}
+
+// simpanPengaturan: alamat server tanpa skema dilengkapi dulu (HTTPS bila
+// server mendukung, selain itu HTTP) di latar belakang.
+func (a *Aplikasi) simpanPengaturan(m pesanMasuk) {
+	var isi struct {
+		Server []konfig.Server `json:"server"`
+	}
+	if json.Unmarshal(m.Konfig, &isi) != nil || !slices.ContainsFunc(isi.Server, func(s konfig.Server) bool { return tanpaSkema(s.URL) }) {
+		a.simpanPengaturanLanjut(m)
+		return
+	}
+	kl := a.klien()
+	go func() {
+		var wg sync.WaitGroup
+		for i := range isi.Server {
+			if tanpaSkema(isi.Server[i].URL) {
+				wg.Add(1)
+				go func() { defer wg.Done(); isi.Server[i].URL = kl.tentukanURL(isi.Server[i].URL) }()
+			}
+		}
+		wg.Wait()
+		var peta map[string]json.RawMessage
+		if json.Unmarshal(m.Konfig, &peta) == nil {
+			peta["server"], _ = json.Marshal(isi.Server)
+			m.Konfig, _ = json.Marshal(peta)
+		}
+		a.j.Kirim(func() { a.simpanPengaturanLanjut(m) })
+	}()
+}
+
+func (a *Aplikasi) simpanPengaturanLanjut(m pesanMasuk) {
+	balas := func(ok bool, pesan string) {
+		a.kirim(map[string]any{"jenis": "pengaturan_tersimpan", "ok": ok, "pesan": pesan})
+	}
+	if a.k.SandiDiatur() {
+		if ok, pesan := a.cekSandi(m.Sandi); !ok {
+			balas(false, pesan)
+			return
+		}
+	}
+	lama := a.k
+	baru, galat := a.bangunKonfig(m.Konfig)
+	if baru == nil {
+		balas(false, galat)
+		return
+	}
+	if m.SandiBaru == "" && m.PakaiSandiImpor && a.sandiImpor != "" {
+		baru.SandiPengawas = a.sandiImpor
+	}
+	if m.SandiBaru != "" {
+		if err := baru.AturSandi(m.SandiBaru); err != nil {
+			balas(false, err.Error())
+			return
+		}
+	} else if !baru.SandiDiatur() {
+		balas(false, "Sandi pengawas wajib dibuat (minimal 6 karakter).")
+		return
+	}
+	if err := konfig.Simpan(baru); err != nil {
+		balas(false, "Gagal menyimpan: "+err.Error())
+		return
+	}
+	a.k, a.statusK, a.galatK = baru, konfig.StatusOK, ""
+	a.sandiImpor = ""
+	log.Printf("pengaturan disimpan")
+
+	var ulang []string
+	if baru.UserAgentTambahan != lama.UserAgentTambahan {
+		ulang = append(ulang, "User-Agent")
+	}
+	if baru.IzinkanZoom != lama.IzinkanZoom || baru.IzinkanKamera != lama.IzinkanKamera ||
+		(baru.IzinkanKamera && !slices.Equal(asalHTTP(baru.Server), asalHTTP(lama.Server))) {
+		ulang = append(ulang, "zoom/kamera")
+	}
+	if baru.AbaikanSertifikat != lama.AbaikanSertifikat {
+		ulang = append(ulang, "sertifikat HTTPS")
+	}
+	if baru.ModePengembang != lama.ModePengembang {
+		ulang = append(ulang, "mode pengembang")
+	}
+	if baru.NamaAplikasi != lama.NamaAplikasi {
+		ulang = append(ulang, "nama jendela")
+	}
+	pesan := ""
+	if len(ulang) > 0 {
+		pesan = "Pengaturan disimpan. Perubahan " + strings.Join(ulang, ", ") + " berlaku setelah aplikasi dibuka ulang."
+	}
+	balas(true, pesan)
+
+	pembaruBerubah := baru.RepoGitHub != lama.RepoGitHub || baru.URLPembaruan != lama.URLPembaruan || baru.PeriksaPembaruan != lama.PeriksaPembaruan
+	if pembaruBerubah {
+		a.aturPembaru()
+		a.pemb.hasil, a.pemb.Ada, a.pemb.Wajib = nil, false, false
+		a.periksaPembaruan()
+	}
+	a.kirimKeadaan() // halaman menjalankan ulang pemeriksaan sendiri
+}
+
+// ---- pembaruan ----------------------------------------------------------------------
+
+func (a *Aplikasi) aturPembaru() {
+	repo := strings.TrimSpace(a.k.RepoGitHub)
+	if repo == "" {
+		repo = versi.Repo
+	}
+	cermin := ""
+	if a.k.URLPembaruan != "" {
+		cermin = konfig.NormalisasiURL(a.k.URLPembaruan)
+	}
+	a.pembaru = &pembaruan.Pembaru{
+		Repo:          repo,
+		URLCermin:     cermin,
+		VersiSekarang: versi.Versi,
+		KunciPublik:   versi.KunciPublik(),
+		Klien:         &http.Client{Timeout: 0},
+	}
+	a.pemb.Aktif = a.k.PeriksaPembaruan && a.pembaru.Aktif()
+}
+
+func (a *Aplikasi) periksaPembaruan() {
+	if !a.pemb.Aktif || a.pemb.Memeriksa || a.pemb.Memasang {
+		return
+	}
+	a.pemb.Memeriksa = true
+	p := *a.pembaru
+	go func() {
+		ctx, batal := context.WithTimeout(context.Background(), 15*time.Second)
+		defer batal()
+		h, err := p.Periksa(ctx)
+		a.j.Kirim(func() {
+			a.pemb.Memeriksa = false
+			if err != nil {
+				// Lab tanpa internet normal; jangan ganggu siswa, cukup dicatat.
+				log.Printf("periksa pembaruan: %v", err)
+				if strings.Contains(err.Error(), "tanda tangan") {
+					a.pemb.Galat = err.Error()
+				}
+			} else {
+				a.pemb.hasil = h
+				a.pemb.Ada = h.Ada && h.Aset != nil
+				a.pemb.Wajib = a.pemb.Ada && h.Wajib
+				a.pemb.Versi, a.pemb.Catatan, a.pemb.Galat = h.Info.Versi, h.Info.Catatan, ""
+				log.Printf("pembaruan: terbaru %s, sekarang %s, ada=%v wajib=%v", h.Info.Versi, versi.Versi, a.pemb.Ada, a.pemb.Wajib)
+			}
+			if a.modeUjian {
+				return
+			}
+			a.kirimKeadaan()
+			if a.pemb.Wajib {
+				a.pasangPembaruan()
+			}
+		})
+	}()
+}
+
+func (a *Aplikasi) pasangPembaruan() {
+	if a.modeUjian || a.pemb.Memasang || a.pemb.hasil == nil || !a.pemb.Ada {
+		return
+	}
+	a.pemb.Memasang, a.pemb.Persen, a.pemb.Galat = true, 0, ""
+	a.kirimKeadaan()
+	h, p, v := a.pemb.hasil, *a.pembaru, a.pemb.Versi
+	log.Printf("memasang pembaruan %s", v)
+	go func() {
+		ctx, batal := context.WithTimeout(context.Background(), 30*time.Minute)
+		defer batal()
+		exe, err := p.Pasang(ctx, h, func(sudah, total int64) {
+			persen := 0
+			if total > 0 {
+				persen = int(sudah * 100 / total)
+			}
+			a.j.Kirim(func() {
+				a.pemb.Persen = persen
+				a.kirim(map[string]any{"jenis": "pembaruan_kemajuan", "persen": persen, "versi": v})
+			})
+		})
+		a.j.Kirim(func() {
+			if err == nil {
+				err = pembaruan.MulaiUlang(exe)
+			}
+			if err != nil {
+				log.Printf("pembaruan gagal: %v", err)
+				a.pemb.Memasang, a.pemb.Galat = false, err.Error()
+				a.kirimKeadaan()
+				return
+			}
+			log.Printf("pembaruan %s terpasang, memulai ulang", v)
+			a.keluarAplikasi()
+		})
+	}()
+}
+
+// ---- cadangan pengaturan (ekspor / impor) ------------------------------------------
+
+func (a *Aplikasi) eksporPengaturan(m pesanMasuk) {
+	balas := func(ok bool, pesan string) {
+		a.kirim(map[string]any{"jenis": "ekspor", "ok": ok, "pesan": pesan})
+	}
+	if a.k.SandiDiatur() {
+		if ok, pesan := a.cekSandi(m.Sandi); !ok {
+			balas(false, pesan)
+			return
+		}
+	}
+	k, galat := a.bangunKonfig(m.Konfig)
+	if k == nil {
+		balas(false, galat)
+		return
+	}
+	data, err := konfig.Ekspor(k, versi.Versi, m.SertakanSandi)
+	if err != nil {
+		balas(false, "Gagal membuat cadangan: "+err.Error())
+		return
+	}
+	// Dialog modal tidak boleh dibuka di dalam event mesin peramban.
+	a.j.Kirim(func() {
+		a.j.PilihBerkas(jendela.DialogBerkas{Simpan: true, Judul: "Simpan cadangan pengaturan", NamaBawaan: konfig.NamaBerkasCadangan(k)},
+			func(path string, ok bool) {
+				if !ok {
+					balas(false, "")
+					return
+				}
+				if err := os.WriteFile(path, data, 0o600); err != nil {
+					balas(false, "Gagal menyimpan berkas: "+err.Error())
+					return
+				}
+				log.Printf("pengaturan diekspor ke %s", path)
+				balas(true, "Cadangan tersimpan di "+path)
+			})
+	})
+}
+
+func (a *Aplikasi) imporPengaturan(sandi string) {
+	balas := func(o map[string]any) {
+		o["jenis"] = "impor"
+		a.kirim(o)
+	}
+	if a.k.SandiDiatur() {
+		if ok, pesan := a.cekSandi(sandi); !ok {
+			balas(map[string]any{"ok": false, "pesan": pesan})
+			return
+		}
+	}
+	a.j.Kirim(func() {
+		a.j.PilihBerkas(jendela.DialogBerkas{Judul: "Pilih berkas cadangan pengaturan"}, func(path string, ok bool) {
+			if !ok {
+				balas(map[string]any{"ok": false, "pesan": ""})
+				return
+			}
+			info, err := os.Stat(path)
+			if err != nil || info.Size() > 1<<20 {
+				balas(map[string]any{"ok": false, "pesan": "Berkas tidak dapat dibaca atau terlalu besar."})
+				return
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				balas(map[string]any{"ok": false, "pesan": "Berkas tidak dapat dibaca: " + err.Error()})
+				return
+			}
+			k, meta, err := konfig.Impor(data)
+			if err != nil {
+				balas(map[string]any{"ok": false, "pesan": "Impor gagal: " + err.Error()})
+				return
+			}
+			a.sandiImpor = k.SandiPengawas
+			adaSandi := k.SandiDiatur()
+			k.SandiPengawas = ""
+			log.Printf("pengaturan diimpor dari %s (belum disimpan)", path)
+			balas(map[string]any{
+				"ok": true, "konfig": k, "ada_sandi": adaSandi, "berkas": filepath.Base(path),
+				"dibuat": meta.Dibuat, "komputer": meta.Komputer, "versi_aplikasi": meta.VersiAplikasi,
+			})
+		})
+	})
+}

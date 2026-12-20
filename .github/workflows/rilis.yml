@@ -1,0 +1,80 @@
+# Membuat rilis GitHub saat tag v* di-push:
+#   git tag v1.2.0 && git push origin v1.2.0
+# Aplikasi yang sudah terpasang akan menemukan rilis ini lewat
+# https://github.com/<repo>/releases/latest/download/versi.json
+#
+# Secret (Settings → Secrets and variables → Actions):
+#   KUNCI_RAHASIA_PEMBARUAN  kunci ed25519 dari `go run ./cmd/rilis kunci-baru`
+#   KUNCI_SEGEL              opsional, kunci segel config.json (JANGAN diganti setelah rilis pertama)
+# Variable opsional:
+#   VERSI_MINIMUM            versi di bawah ini WAJIB update sebelum ujian (misal 1.0.0)
+name: Rilis
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build Windows (amd64 + 386)
+        env:
+          KUNCI_SEGEL: ${{ secrets.KUNCI_SEGEL }}
+        run: ./build.sh windows "${GITHUB_REF_NAME}" "${GITHUB_REPOSITORY}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+
+  linux:
+    # 22.04: glibc lebih lama → binary jalan di Ubuntu 22.04/24.04, Debian 12/13, Mint 21+
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Pustaka GTK/WebKit
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
+      - name: Build Linux (amd64)
+        env:
+          KUNCI_SEGEL: ${{ secrets.KUNCI_SEGEL }}
+        run: ./build.sh linux "${GITHUB_REF_NAME}" "${GITHUB_REPOSITORY}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
+
+  rilis:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: versi.json + tanda tangan
+        env:
+          KUNCI_RAHASIA_PEMBARUAN: ${{ secrets.KUNCI_RAHASIA_PEMBARUAN }}
+        run: |
+          CATATAN="$(git tag -l --format='%(contents:subject)' "${GITHUB_REF_NAME}")"
+          go run ./cmd/rilis buat -dist dist -versi "${GITHUB_REF_NAME}" -minimum "${{ vars.VERSI_MINIMUM }}" -catatan "${CATATAN}"
+      - name: Terbitkan rilis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --title "Ujian Online PC ${GITHUB_REF_NAME}" \
+            --generate-notes --latest
