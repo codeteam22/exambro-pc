@@ -126,6 +126,13 @@ func (j *Jendela) JumlahMonitor() int { return int(C.ex_jumlah_monitor()) }
 // BersihkanClipboard mengosongkan papan klip.
 func (j *Jendela) BersihkanClipboard() { C.ex_bersihkan_clipboard() }
 
+// AturAntiTangkap: X11/Wayland tidak punya cara menyembunyikan jendela dari
+// tangkapan layar; PrintScreen tetap diblokir selama ujian terkunci.
+func (j *Jendela) AturAntiTangkap(aktif bool) {}
+
+// AturDevTools menyalakan/mematikan alat pengembang (thread UI).
+func (j *Jendela) AturDevTools(aktif bool) { C.ex_devtools(cbool(aktif)) }
+
 // ---- callback dari C ----------------------------------------------------------
 
 //export goSiap

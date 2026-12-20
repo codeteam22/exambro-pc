@@ -122,22 +122,28 @@
           <span class="baterai"></span><span class="langgar" title="Pelanggaran"></span></span>
         <button class="b-muat" title="Muat ulang halaman">${ikon.muat}</button>
         <button class="b-rumah" title="Halaman awal ujian">${ikon.rumah}</button>
-        <button class="b-keluar merah" title="Keluar (sandi pengawas)">${ikon.keluar}</button>
+        <button class="b-keluar merah" title="Keluar dari ujian">${ikon.keluar}</button>
       </div>
       <div class="kamera" part="kamera"><video autoplay muted playsinline></video><span class="lbl">WEBCAM</span><span class="ket"></span></div>
       <div class="layar l-keluar"><div class="kartu">
         <div class="simbol">${ikon.keluar}</div>
         <h2>Keluar dari ujian</h2>
-        <p>Masukkan sandi pengawas untuk menutup aplikasi.</p>
-        <input type="password" class="i-keluar" placeholder="Sandi pengawas" autocomplete="off">
+        <p>Masukkan sandi keluar ujian untuk menutup aplikasi.</p>
+        <input type="password" class="i-keluar" placeholder="Sandi keluar ujian" autocomplete="off">
         <div class="galat g-keluar"></div>
         <div class="aksi"><button class="kedua t-batal">Batal</button><button class="utama t-keluar">Keluar</button></div>
+      </div></div>
+      <div class="layar l-rumah"><div class="kartu">
+        <div class="simbol">${ikon.rumah}</div>
+        <h2>Kembali ke halaman awal ujian?</h2>
+        <p>Halaman ini akan ditinggalkan. Pastikan jawaban sudah tersimpan sebelum melanjutkan.</p>
+        <div class="aksi"><button class="kedua t-rumah-batal">Batal</button><button class="biru t-rumah">Ya, kembali</button></div>
       </div></div>
       <div class="layar kunci l-kunci"><div class="kartu">
         <div class="simbol">${ikon.gembok}</div>
         <h2>Ujian dikunci</h2>
         <p class="p-kunci">Terlalu banyak pelanggaran. Panggil pengawas untuk membuka.</p>
-        <input type="password" class="i-kunci" placeholder="Sandi pengawas" autocomplete="off">
+        <input type="password" class="i-kunci" placeholder="Sandi keluar ujian" autocomplete="off">
         <div class="galat g-kunci"></div>
         <div class="aksi"><button class="biru t-buka">Buka kunci</button></div>
       </div></div>`;
@@ -148,7 +154,11 @@
     elToast = q('.toast'); layarKeluar = q('.l-keluar'); layarKunci = q('.l-kunci');
 
     q('.b-muat').onclick = () => location.reload();
-    q('.b-rumah').onclick = () => kirim({ aksi: 'beranda_ujian' });
+    const layarRumah = q('.l-rumah');
+    q('.b-rumah').onclick = () => { layarRumah.classList.add('buka'); setTimeout(() => q('.t-rumah-batal').focus(), 30); };
+    q('.t-rumah-batal').onclick = () => layarRumah.classList.remove('buka');
+    q('.t-rumah').onclick = () => { layarRumah.classList.remove('buka'); kirim({ aksi: 'beranda_ujian' }); };
+    layarRumah.onkeydown = (e) => { if (e.key === 'Escape') layarRumah.classList.remove('buka'); };
     q('.b-keluar').onclick = () => bukaKeluar();
     q('.t-batal').onclick = () => layarKeluar.classList.remove('buka');
     const keluar = () => { kirim({ aksi: 'keluar', sandi: q('.i-keluar').value }); q('.i-keluar').value = ''; };

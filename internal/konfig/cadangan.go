@@ -32,7 +32,7 @@ func Ekspor(k *Konfig, versiAplikasi string, sertakanSandi bool) ([]byte, error)
 	salin := k.Salin()
 	salin.Segel = ""
 	if !sertakanSandi {
-		salin.SandiPengawas = ""
+		salin.SandiPengawas, salin.SandiKeluar, salin.SandiDarurat = "", "", ""
 	}
 	nama, _ := os.Hostname()
 	c := Cadangan{
@@ -70,8 +70,13 @@ func Impor(data []byte) (*Konfig, *Cadangan, error) {
 		return nil, nil, fmt.Errorf("isi pengaturan tidak sah: %v", err)
 	}
 	k.Segel = ""
-	if k.SandiPengawas != "" && !polaSandi.MatchString(k.SandiPengawas) {
-		return nil, nil, errors.New("sandi pengawas di berkas rusak")
+	for _, h := range []string{k.SandiPengawas, k.SandiKeluar, k.SandiDarurat} {
+		if h != "" && !polaSandi.MatchString(h) {
+			return nil, nil, errors.New("hash sandi di berkas rusak")
+		}
+	}
+	if !LogoSah(k.Logo) {
+		return nil, nil, errors.New("logo sekolah di berkas rusak atau terlalu besar")
 	}
 	for _, s := range k.Server {
 		if NormalisasiURL(s.URL) == "" {

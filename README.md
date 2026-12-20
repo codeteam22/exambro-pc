@@ -13,19 +13,22 @@ pelanggaran dicatat; aplikasi memperbarui dirinya sendiri dari **rilis GitHub pu
 | Kelompok | Fitur |
 |---|---|
 | Alur siswa | 3 tahap seperti ujian berbasis komputer pemerintah: **1. Pemeriksaan perangkat** (OS, mesin peramban, prosesor, RAM, ruang disk, jaringan, jam komputer vs jam server, resolusi layar, monitor, daya/baterai, webcam, remote desktop, mesin virtual, hak akses, aplikasi terlarang) → **2. Tata tertib** (wajib disetujui) → **3. Masuk ujian** (pilih server + tes koneksi). Nomor komputer & IP tampil di pojok kanan atas |
+| Server CBT Ujian Online | Tombol **Cek** di Pengaturan → Server ujian mendeteksi server CBT Ujian Online (`/api/app-mode/check`) lalu **langsung mengisi** alamat login (`/cbtexam`), nama aplikasi, nama sekolah, nama ujian, logo, pengumuman, baterai minimum dari setelan *Aplikasi Android* di server · **kode keluar** yang diatur admin dipakai juga di PC (diperbarui tiap ujian dimulai) · status Proteksi Exambro (User-Agent diterima/ditolak) |
 | Server | `https://` maupun `http://`; alamat tanpa awalan dicoba HTTPS dulu lalu HTTP · opsi terima sertifikat HTTPS buatan sendiri (server LAN self-signed) |
 | Webcam | Mati / Izinkan (web ujian boleh pakai kamera & mikrofon) / **Wajib (pengawasan)**: webcam diperiksa sebelum ujian, video tampil di pojok layar selama ujian, webcam dicabut atau lensa ditutup → pelanggaran |
 | Monitor & layar | Ukuran layar bebas (tampilan responsif, tidak ada batas resolusi) · **Izinkan 2 monitor atau lebih**: monitor tambahan digelapkan selama ujian · bila mati (bawaan), monitor kedua wajib dilepas dan memasangnya saat ujian = pelanggaran |
 | Tangkapan layar | **Izinkan tangkapan layar** bisa dinyalakan/dimatikan pengawas: Mati (bawaan) = PrintScreen diblokir, alat screenshot ditutup, layar ujian hitam di rekaman · Nyala = PrintScreen, Snipping Tool, Lightshot dsb. boleh dipakai |
 | Cadangan pengaturan | Ekspor semua pengaturan ke berkas `.json` dan impor kembali (di PC lain, atau setelah pasang ulang) |
-| Penguncian (Windows) | Layar penuh & selalu di atas · blokir tombol Windows, Alt+Tab, Alt+F4, Alt+Esc, Ctrl+Esc, Ctrl+Shift+Esc, PrintScreen (kecuali tangkapan layar diizinkan), tombol media · **jendela tidak bisa di-screenshot/direkam** (`WDA_EXCLUDEFROMCAPTURE`, kecuali diizinkan) · penjaga fokus (jendela lain langsung direbut kembali) · pintasan Sticky/Filter/Toggle Keys dimatikan · clipboard dikosongkan · opsional blokir salin-tempel |
+| Penguncian (Windows) | Layar penuh & selalu di atas · blokir tombol Windows, Alt+Tab, Alt+F4, Alt+Esc, Ctrl+Esc, Ctrl+Shift+Esc, PrintScreen (kecuali tangkapan layar diizinkan), tombol media · **jendela tidak bisa di-screenshot/direkam** (`WDA_EXCLUDEFROMCAPTURE` sejak aplikasi dibuka, kecuali diizinkan) · penjaga fokus (jendela lain langsung direbut kembali) · pintasan Sticky/Filter/Toggle Keys dimatikan · clipboard dikosongkan · opsional blokir salin-tempel |
 | Penguncian (Windows + admin) | Task Manager, Kunci layar, Ganti sandi, Keluar akun di layar **Ctrl+Alt+Del** dimatikan (kebijakan HKCU) |
 | Peramban | Hanya domain server (+ subdomain) & domain tambahan · tidak ada jendela popup kedua · unduhan diblokir · klik kanan, DevTools, Ctrl+P/F/U/S dimatikan · skema `file:`, `ms-settings:`, `mailto:` dll. diblokir · cookie sesi siswa sebelumnya dihapus saat dibuka |
 | Pelanggaran | Pindah jendela, monitor tambahan, aplikasi terlarang dibuka → dicatat + notifikasi; setelah *N* pelanggaran layar dikunci, butuh **sandi pengawas** |
-| Aplikasi terlarang | AnyDesk, TeamViewer, OBS, Bandicam, ShareX, Snipping Tool, Discord, Zoom, WhatsApp, Telegram, Task Manager, ChatGPT, dll. → ditutup paksa (daftar bisa diubah) |
-| Pengawas | Sandi PBKDF2 · batas 5x salah lalu jeda 60 dtk · menu Pengaturan di beranda |
+| Aplikasi terlarang | Dipantau **sejak beranda** (notifikasi langsung), ditutup paksa saat ujian dimulai; bila tidak bisa ditutup (misal RustDesk/AnyDesk sebagai layanan) ujian tidak bisa dimulai · AnyDesk, TeamViewer, RustDesk, OBS, Bandicam, ShareX, Snipping Tool, Discord, Zoom, WhatsApp, Telegram, Task Manager, ChatGPT, dll. → ditutup paksa (daftar bisa diubah) |
+| Sandi | **Sandi pengawas** = membuka Pengaturan · **keluar ujian & buka layar terkunci** = kode keluar dari server CBT Ujian Online (bila ada) → selain itu **sandi keluar ujian** exambro → bila belum dibuat, sandi pengawas · **sandi darurat** selalu diterima (bawaannya tertulis di Pengaturan → Sandi, segera ganti) · PBKDF2/bcrypt, batas 5x salah lalu jeda 60 dtk |
+| Tampilan sekolah | **Logo sekolah** (unggah PNG/JPG, dikecilkan otomatis) di samping nama ujian · nama ujian · pengumuman di beranda · semuanya ikut **cadangan pengaturan** |
+| Layar ujian | Bilah kecil: jam, baterai, muat ulang, **Beranda (dengan konfirmasi)**, keluar |
 | Pembaruan | Dari GitHub Releases (`releases/latest/download`, tidak kena batas API 60/jam) atau cermin lokal · SHA-256 + tanda tangan **ed25519** · versi minimum (update wajib) · ganti diri + buka ulang otomatis |
-| Lain-lain | Log harian di `%LOCALAPPDATA%\UjianOnlinePC\log` · pemulihan otomatis bila aplikasi mati mendadak · instance tunggal · halaman galat dengan coba-ulang otomatis · User-Agent bisa dipilih: `UjianOnlinePC/<versi>`, `Exambro`, `exambro`, `cbt-`, `safeexambrowser`, `seb`, `edu.exam.seb`, `cbtredis` (boleh lebih dari satu) |
+| Lain-lain | Log harian di `%LOCALAPPDATA%\UjianOnlinePC\log` · pemulihan otomatis bila aplikasi mati mendadak · instance tunggal · halaman galat dengan coba-ulang otomatis · User-Agent bisa dipilih: `UjianOnlinePC/<versi>`, `Exambro`, `exambro`, `cbt-`, `safeexambrowser`, `seb`, `edu.exam.seb`, `cbtredis` (boleh lebih dari satu; bawaan `UjianOnlinePC exambro`) · mode pengembang bisa dimatikan tanpa buka ulang |
 
 ## Pemakaian di sekolah
 
@@ -37,7 +40,7 @@ pelanggaran dicatat; aplikasi memperbarui dirinya sendiri dari **rilis GitHub pu
    - **Pengaturan pengawas → Cadangan pengaturan → Ekspor**, lalu di PC lain **Impor** berkas tersebut → Simpan; atau
    - salin `config.json` (di samping aplikasi) ke semua PC.
 4. Siswa menjalankan 3 tahap: pemeriksaan perangkat → setujui tata tertib → pilih server → **MULAI UJIAN**.
-   Untuk keluar sebelum selesai, pengawas memasukkan sandi (tombol ⏻ di bilah kecil kanan bawah).
+   Untuk keluar sebelum selesai, pengawas memasukkan **sandi keluar ujian** (tombol ⏻ di bilah kecil kanan bawah).
 
 Berkas cadangan (`pengaturan-<sekolah>-<tanggal>.json`) boleh disunting dengan Notepad sebelum diimpor
 (berbeda dengan `config.json` yang disegel). Hash sandi pengawas ikut tersimpan bila dicentang.

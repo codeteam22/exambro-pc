@@ -235,11 +235,7 @@ func (k *penguncian) aktifkan(o OpsiKunci) error {
 
 	// 4. selalu di atas + anti tangkap layar (kecuali diizinkan pengawas).
 	hwnd := k.j.hwnd
-	if !o.IzinkanScreenshot {
-		if r, _, _ := pSetWindowDisplayAffinity.Call(hwnd, wdaExcludeFromCapture); r == 0 {
-			pSetWindowDisplayAffinity.Call(hwnd, wdaMonitor) // Windows 10 lama
-		}
-	}
+	aturAfinitas(hwnd, !o.IzinkanScreenshot)
 	k.aktif = true
 	k.j.pasLayar()
 	if o.TutupMonitorLain {
@@ -267,7 +263,7 @@ func (k *penguncian) nonaktifkan() {
 	}
 	kunciAktif = nil
 	k.lepasTirai()
-	pSetWindowDisplayAffinity.Call(hwnd, wdaNone)
+	aturAfinitas(hwnd, k.j.antiTangkap) // kembali ke aturan beranda
 	pSetWindowPos.Call(hwnd, hwndNoTopmost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
 	if k.catat != nil {
 		pulihkanDari(k.catat)

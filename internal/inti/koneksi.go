@@ -3,10 +3,16 @@ package inti
 import (
 	"context"
 	"crypto/tls"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log"
 	"net"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -113,6 +119,175 @@ func (a *Aplikasi) tesKoneksi(raw string) {
 			if !a.modeUjian {
 				a.kirim(map[string]any{"jenis": "koneksi", "url": raw, "ok": ok, "pesan": pesan})
 			}
+		})
+	}()
+}
+
+// ---- server lamtim CBT ---------------------------------------------------------------
+
+// infoLamtim hasil deteksi server ujian lamtim CBT lewat /api/app-mode/check
+// (dijawab sama oleh engine Laravel maupun Go).
+type infoLamtim struct {
+	URLUjian     string `json:"url_ujian"`
+	NamaAplikasi string `json:"nama_aplikasi"`
+	NamaSekolah  string `json:"nama_sekolah"`
+	NamaUjian    string `json:"nama_ujian"`
+	Pengumuman   string `json:"pengumuman"`
+	Logo         string `json:"logo"` // data URI, "" bila tidak ada
+	BateraiMin   *int   `json:"baterai_min"`
+	Proteksi     bool   `json:"proteksi"` // "Proteksi Exambro" aktif di server
+	Diterima     bool   `json:"diterima"` // User-Agent aplikasi ini diterima server
+	KodeKeluar   bool   `json:"kode_keluar"`
+	kodeHash     string
+}
+
+var polaLogoLamtim = regexp.MustCompile(`^logo-[a-f0-9]{12}\.(png|jpe?g|webp)$`)
+
+// dasarURL skema://host[:port] dari u.
+func dasarURL(u string) string {
+	p, err := url.Parse(u)
+	if err != nil || p.Host == "" {
+		return ""
+	}
+	return p.Scheme + "://" + p.Host
+}
+
+// deteksiLamtim mengembalikan nil bila u bukan server lamtim CBT.
+func (k klienServer) deteksiLamtim(u string) *infoLamtim {
+	dasar := dasarURL(u)
+	if dasar == "" {
+		return nil
+	}
+	res, err := k.get(dasar+"/api/app-mode/check", 6*time.Second)
+	if err != nil {
+		return nil
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil
+	}
+	var r struct {
+		Success        bool   `json:"success"`
+		CbtExamPath    string `json:"cbt_exam_path"`
+		NamaSekolah    string `json:"nama_sekolah"`
+		ExambroEnabled bool   `json:"exambro_enabled"`
+		CanAccess      bool   `json:"can_access"`
+		Apk            *struct {
+			KodeKeluarHash *string `json:"kode_keluar_hash"`
+			Setelan        *struct {
+				NamaAplikasi string `json:"nama_aplikasi"`
+				NamaSekolah  string `json:"nama_sekolah"`
+				NamaUjian    string `json:"nama_ujian"`
+				Pengumuman   string `json:"pengumuman"`
+				Logo         string `json:"logo"`
+				BateraiMin   *int   `json:"baterai_min"`
+			} `json:"setelan"`
+		} `json:"apk"`
+	}
+	if json.NewDecoder(io.LimitReader(res.Body, 512<<10)).Decode(&r) != nil || !r.Success || r.CbtExamPath == "" || r.Apk == nil {
+		return nil
+	}
+	info := &infoLamtim{NamaSekolah: strings.TrimSpace(r.NamaSekolah), Proteksi: r.ExambroEnabled, Diterima: r.CanAccess}
+	// Alamat ujian: domain saja → halaman login CBT (/cbtexam atau sesuai server).
+	if p, err := url.Parse(u); err == nil && (p.Path == "" || p.Path == "/") {
+		info.URLUjian = dasar + "/" + strings.Trim(r.CbtExamPath, "/")
+	} else {
+		info.URLUjian = u
+	}
+	if h := r.Apk.KodeKeluarHash; h != nil && konfig.HashBcryptSah(*h) {
+		info.kodeHash, info.KodeKeluar = *h, true
+	}
+	if s := r.Apk.Setelan; s != nil {
+		info.NamaAplikasi = strings.TrimSpace(s.NamaAplikasi)
+		if v := strings.TrimSpace(s.NamaSekolah); v != "" {
+			info.NamaSekolah = v
+		}
+		info.NamaUjian = strings.TrimSpace(s.NamaUjian)
+		info.Pengumuman = strings.TrimSpace(s.Pengumuman)
+		info.BateraiMin = s.BateraiMin
+		if polaLogoLamtim.MatchString(s.Logo) {
+			info.Logo = k.unduhLogo(dasar + "/api/app-mode/apk-aset/" + s.Logo)
+		}
+	}
+	return info
+}
+
+// unduhLogo mengunduh gambar (maks. 2 MB) menjadi data URI; halaman pengaturan
+// lalu mengecilkannya ke 256 piksel.
+func (k klienServer) unduhLogo(u string) string {
+	res, err := k.get(u, 8*time.Second)
+	if err != nil {
+		return ""
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return ""
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, 2<<20+1))
+	if err != nil || len(data) == 0 || len(data) > 2<<20 {
+		return ""
+	}
+	jenis := http.DetectContentType(data)
+	switch {
+	case strings.HasPrefix(jenis, "image/png"), strings.HasPrefix(jenis, "image/jpeg"), strings.HasPrefix(jenis, "image/webp"):
+		jenis = strings.SplitN(jenis, ";", 2)[0]
+	default:
+		return ""
+	}
+	return "data:" + jenis + ";base64," + base64.StdEncoding.EncodeToString(data)
+}
+
+// cekServerAtur: tombol "Cek" di Pengaturan → Server ujian.
+func (a *Aplikasi) cekServerAtur(raw string, id int) {
+	kl := a.klien()
+	go func() {
+		u := kl.tentukanURL(raw)
+		ok, pesan := kl.cek(u)
+		var info *infoLamtim
+		if ok {
+			info = kl.deteksiLamtim(u)
+		}
+		a.j.Kirim(func() {
+			if a.modeUjian {
+				return
+			}
+			if info != nil {
+				a.kodeTertunda[konfig.HostDari(info.URLUjian)] = info.kodeHash
+			}
+			a.kirim(map[string]any{"jenis": "cek_server", "id": id, "url": u, "ok": ok, "pesan": pesan, "lamtim": info})
+		})
+	}()
+}
+
+// perbaruiKodeKeluar mengambil kode keluar terbaru dari server lamtim saat
+// ujian dimulai (admin bisa menggantinya kapan saja). Gagal = pakai simpanan.
+func (a *Aplikasi) perbaruiKodeKeluar(u string) {
+	kl := a.klien()
+	host := konfig.HostDari(u)
+	go func() {
+		info := kl.deteksiLamtim(u)
+		if info == nil {
+			return
+		}
+		a.j.Kirim(func() {
+			if a.k.KodeServer(host) == info.kodeHash {
+				return
+			}
+			baru := a.k.Salin()
+			if baru.KodeKeluarServer == nil {
+				baru.KodeKeluarServer = map[string]string{}
+			}
+			if info.kodeHash == "" {
+				delete(baru.KodeKeluarServer, host)
+			} else {
+				baru.KodeKeluarServer[host] = info.kodeHash
+			}
+			if err := konfig.Simpan(baru); err != nil {
+				log.Printf("simpan kode keluar: %v", err)
+				return
+			}
+			a.k = baru
+			log.Printf("kode keluar dari server %s diperbarui (ada=%v)", host, info.kodeHash != "")
 		})
 	}()
 }

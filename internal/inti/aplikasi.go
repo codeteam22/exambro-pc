@@ -6,8 +6,10 @@ package inti
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
 	"log"
 	"net"
 	"net/http"
@@ -19,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/codeteam22/exambro-pc/internal/aset"
@@ -80,8 +83,19 @@ type Aplikasi struct {
 	// hasil uji di beranda (JavaScript): webcam & ukuran layar
 	kamera *statusKamera
 	layar  *ukuranLayar
-	// hash sandi dari berkas cadangan yang baru diimpor (belum disimpan)
-	sandiImpor string
+	// pengaturan dari berkas cadangan yang baru diimpor (belum disimpan):
+	// sumber hash sandi & kode keluar server.
+	imporK *konfig.Konfig
+	// kodeTertunda: hasil tombol "Cek" server lamtim (host → hash kode
+	// keluar, "" = tanpa kode), disimpan bersama pengaturan.
+	kodeTertunda map[string]string
+	// hostUjian: host server ujian yang sedang dibuka (kode keluar lamtim).
+	hostUjian string
+	// logo data URI untuk /logo; pantau = daftar aplikasi terlarang yang
+	// dipantau di beranda (nil = tidak dipantau, misal mode pengembang).
+	logo           atomic.Pointer[string]
+	pantau         atomic.Pointer[[]string]
+	terlarangLapor string
 
 	mulaiOtomatis string // --mulai=URL: langsung masuk ujian setelah beranda siap
 }
@@ -158,7 +172,7 @@ func Jalankan() int {
 		log.Printf("mesin peramban versi tetap dari %s (%s)", folderMesin, versiMesin)
 	}
 
-	a := &Aplikasi{versiMesin: versiMesin, namaOS: sistem.NamaOS(), mesinTetap: folderMesin != ""}
+	a := &Aplikasi{versiMesin: versiMesin, namaOS: sistem.NamaOS(), mesinTetap: folderMesin != "", kodeTertunda: map[string]string{}}
 	for _, arg := range os.Args[1:] {
 		if v, ok := strings.CutPrefix(arg, "--mulai="); ok {
 			a.mulaiOtomatis = v
@@ -170,6 +184,7 @@ func Jalankan() int {
 		log.Printf("konfig: %v", err)
 	}
 	a.aturPembaru()
+	a.terapkanBeranda(a.k)
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -177,7 +192,10 @@ func Jalankan() int {
 		return 1
 	}
 	a.basis = "http://" + ln.Addr().String()
-	go func() { _ = (&http.Server{Handler: aset.Penangan(), ReadHeaderTimeout: 5 * time.Second}).Serve(ln) }()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/logo", a.layaniLogo)
+	mux.Handle("/", aset.Penangan())
+	go func() { _ = (&http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}).Serve(ln) }()
 
 	q := func(s string) string { b, _ := json.Marshal(s); return string(b) }
 	opsi := jendela.Opsi{
@@ -270,8 +288,10 @@ func siapkanLog(dataDir string) {
 func (a *Aplikasi) penanganan() jendela.Penanganan {
 	return jendela.Penanganan{
 		Siap: func() {
+			a.j.AturAntiTangkap(!a.k.IzinkanScreenshot && !a.k.ModePengembang)
 			a.j.Navigasi(a.basis + "/")
 			a.periksaPembaruan()
+			go a.pantauBeranda()
 		},
 		Pesan:           a.terimaPesan,
 		IzinkanNavigasi: a.izinkanNavigasi,
@@ -311,6 +331,12 @@ type pesanMasuk struct {
 	PakaiSandiImpor bool            `json:"pakai_sandi_impor"`
 	Status          string          `json:"status"`
 	Detail          string          `json:"detail"`
+	ID              int             `json:"id"`
+	// sandi keluar & darurat (Pengaturan → Sandi)
+	SandiKeluarBaru  string `json:"sandi_keluar_baru"`
+	HapusSandiKeluar bool   `json:"hapus_sandi_keluar"`
+	SandiDaruratBaru string `json:"sandi_darurat_baru"`
+	ResetDarurat     bool   `json:"reset_darurat"`
 }
 
 type statusKamera struct {
@@ -358,6 +384,10 @@ func (a *Aplikasi) terimaPesan(sumber, isi string) {
 				a.layar = m.Layar
 			}
 			a.kirimPemeriksaan()
+		}
+	case "cek_server":
+		if bolehBeranda {
+			a.cekServerAtur(m.URL, m.ID)
 		}
 	case "tes_koneksi":
 		if bolehBeranda {
@@ -422,8 +452,8 @@ func (a *Aplikasi) terimaPesan(sumber, isi string) {
 			}
 			return
 		}
-		if ok, pesan := a.cekSandi(m.Sandi); ok {
-			log.Printf("keluar ujian dengan sandi pengawas (pelanggaran total %d)", a.totalLanggar)
+		if ok, pesan := a.cekKeluar(m.Sandi); ok {
+			log.Printf("keluar ujian dengan sandi keluar (pelanggaran total %d)", a.totalLanggar)
 			a.keluarAplikasi()
 		} else {
 			a.kirim(map[string]any{"jenis": "keluar", "ok": false, "pesan": pesan})
@@ -443,7 +473,7 @@ func (a *Aplikasi) terimaPesan(sumber, isi string) {
 			a.kirimStatus()
 			return
 		}
-		if ok, pesan := a.cekSandi(m.Sandi); ok {
+		if ok, pesan := a.cekKeluar(m.Sandi); ok {
 			log.Printf("kunci dibuka pengawas setelah %d pelanggaran", a.pelanggaran)
 			a.terkunci = false
 			a.pelanggaran = 0
@@ -476,6 +506,9 @@ func (a *Aplikasi) kirimKeadaan() {
 		"jenis":           "keadaan",
 		"aplikasi":        k.NamaAplikasi,
 		"sekolah":         k.NamaSekolah,
+		"nama_ujian":      k.NamaUjian,
+		"logo":            alamatLogo(k.Logo),
+		"pengumuman":      k.Pengumuman,
 		"versi":           versi.Versi,
 		"os":              a.namaOS,
 		"mesin":           a.versiMesin,
@@ -654,6 +687,8 @@ func hitungPemeriksaan(k *konfig.Konfig, uji infoUji) hasilCek {
 		switch {
 		case mengisi:
 			tambah("baterai", "Daya", "ok", fmt.Sprintf("Baterai %d%%, sedang diisi", persen))
+		case k.BateraiMin > 0 && persen < k.BateraiMin:
+			tambah("baterai", "Daya", "gagal", fmt.Sprintf("Baterai %d%%, di bawah batas %d%% — colokkan pengisi daya", persen, k.BateraiMin))
 		case persen < 30:
 			tambah("baterai", "Daya", "peringatan", fmt.Sprintf("Baterai tinggal %d%% dan tidak diisi — colokkan pengisi daya", persen))
 		default:
@@ -800,7 +835,14 @@ func (a *Aplikasi) mulaiDengan(raw, u string) {
 	k := a.k.Salin()
 	if k.TutupAplikasiTerlarang && !k.ModePengembang {
 		if _, g := sistem.TutupTerlarang(k.DaftarTerlarang()); len(g) > 0 {
-			time.Sleep(300 * time.Millisecond)
+			time.Sleep(700 * time.Millisecond)
+			// Proses milik layanan/Administrator (misal RustDesk, AnyDesk
+			// terpasang sebagai service) tidak bisa ditutup tanpa hak admin.
+			if sisa := namaProses(sistem.CariTerlarang(k.DaftarTerlarang())); len(sisa) > 0 {
+				gagal("Aplikasi berikut tidak bisa ditutup otomatis: "+strings.Join(sisa, ", ")+
+					".\nTutup secara manual (termasuk dari ikon di pojok kanan bawah layar), atau minta pengawas mengaktifkan \"Minta hak Administrator\" di Pengaturan.", nil)
+				return
+			}
 		}
 	}
 	// Jam server tidak dicek ulang di sini (jaringan) — cukup di pemeriksaan.
@@ -834,6 +876,8 @@ func (a *Aplikasi) mulaiDengan(raw, u string) {
 	}
 	a.modeUjian = true
 	a.urlUjian, a.urlTerakhir = u, u
+	a.hostUjian = konfig.HostDari(u)
+	a.perbaruiKodeKeluar(u)
 	a.hostLain = ""
 	if !dariDaftar {
 		a.hostLain = konfig.HostDari(u)
@@ -922,19 +966,31 @@ func (a *Aplikasi) langgar(jenis, detail string) {
 	}
 }
 
+// cekSandi: sandi pengawas (membuka Pengaturan).
 func (a *Aplikasi) cekSandi(s string) (bool, string) {
 	if !a.k.SandiDiatur() {
 		return true, "" // hanya mungkin di mode pengembang
 	}
+	return a.cekDengan(s, "pengawas", a.k.CekSandi)
+}
+
+// cekKeluar: sandi keluar ujian & membuka layar terkunci — kode keluar server
+// lamtim CBT bila ada, selain itu sandi keluar exambro; sandi darurat selalu.
+func (a *Aplikasi) cekKeluar(s string) (bool, string) {
+	kode := a.k.KodeServer(a.hostUjian)
+	return a.cekDengan(s, "keluar", func(x string) bool { return a.k.CekKeluar(x, kode) })
+}
+
+func (a *Aplikasi) cekDengan(s, nama string, cocok func(string) bool) (bool, string) {
 	if sisa := time.Until(a.jedaSandi); sisa > 0 {
 		return false, fmt.Sprintf("Terlalu banyak percobaan. Tunggu %d detik.", int(sisa.Seconds())+1)
 	}
-	if a.k.CekSandi(s) {
+	if cocok(s) {
 		a.gagalSandi = 0
 		return true, ""
 	}
 	a.gagalSandi++
-	log.Printf("sandi pengawas salah (%d)", a.gagalSandi)
+	log.Printf("sandi %s salah (%d)", nama, a.gagalSandi)
 	if a.gagalSandi >= 5 {
 		a.gagalSandi = 0
 		a.jedaSandi = time.Now().Add(time.Minute)
@@ -1031,11 +1087,13 @@ func (a *Aplikasi) bukaPengaturan(sandi string) {
 			return
 		}
 	}
-	a.sandiImpor = ""
-	salin := a.k.Salin()
-	salin.SandiPengawas, salin.Segel = "", ""
+	a.imporK = nil
+	a.kodeTertunda = map[string]string{}
+	salin := tanpaRahasia(a.k)
 	a.kirim(map[string]any{
 		"jenis": "pengaturan", "ok": true, "konfig": salin, "sandi_diatur": a.k.SandiDiatur(),
+		"sandi_keluar_diatur": a.k.SandiKeluar != "", "darurat_bawaan": a.k.DaruratBawaan(),
+		"kode_server": hostKode(a.k.KodeKeluarServer), "darurat_bawaan_teks": konfig.SandiDaruratBawaan,
 		"aplikasi_bawaan": konfig.AplikasiTerlarangBawaan, "repo_bawaan": versi.Repo, "versi": versi.Versi,
 	})
 }
@@ -1047,7 +1105,11 @@ func (a *Aplikasi) bangunKonfig(raw json.RawMessage) (*konfig.Konfig, string) {
 	if err := json.Unmarshal(raw, baru); err != nil {
 		return nil, "Data pengaturan tidak sah."
 	}
-	baru.SandiPengawas, baru.Segel = a.k.SandiPengawas, ""
+	baru.SandiPengawas, baru.SandiKeluar, baru.SandiDarurat, baru.Segel = a.k.SandiPengawas, a.k.SandiKeluar, a.k.SandiDarurat, ""
+	baru.KodeKeluarServer = a.k.Salin().KodeKeluarServer
+	if !konfig.LogoSah(baru.Logo) {
+		return nil, "Logo sekolah tidak sah atau terlalu besar. Unggah ulang gambar PNG/JPG."
+	}
 	for _, s := range baru.Server {
 		if konfig.NormalisasiURL(s.URL) == "" {
 			return nil, "Alamat server tidak sah: " + s.URL
@@ -1110,8 +1172,57 @@ func (a *Aplikasi) simpanPengaturanLanjut(m pesanMasuk) {
 		balas(false, galat)
 		return
 	}
-	if m.SandiBaru == "" && m.PakaiSandiImpor && a.sandiImpor != "" {
-		baru.SandiPengawas = a.sandiImpor
+	if a.imporK != nil {
+		if m.PakaiSandiImpor {
+			for _, p := range []struct {
+				tujuan *string
+				dari   string
+			}{
+				{&baru.SandiPengawas, a.imporK.SandiPengawas}, {&baru.SandiKeluar, a.imporK.SandiKeluar}, {&baru.SandiDarurat, a.imporK.SandiDarurat},
+			} {
+				if p.dari != "" {
+					*p.tujuan = p.dari
+				}
+			}
+		}
+		for h, v := range a.imporK.KodeKeluarServer {
+			if baru.KodeKeluarServer == nil {
+				baru.KodeKeluarServer = map[string]string{}
+			}
+			baru.KodeKeluarServer[h] = v
+		}
+	}
+	for h, v := range a.kodeTertunda {
+		if baru.KodeKeluarServer == nil {
+			baru.KodeKeluarServer = map[string]string{}
+		}
+		if v == "" {
+			delete(baru.KodeKeluarServer, h)
+		} else {
+			baru.KodeKeluarServer[h] = v
+		}
+	}
+	switch {
+	case m.HapusSandiKeluar:
+		baru.SandiKeluar = ""
+	case m.SandiKeluarBaru != "":
+		h, err := konfig.BuatHash(m.SandiKeluarBaru, "Sandi keluar ujian")
+		if err != nil {
+			balas(false, err.Error())
+			return
+		}
+		baru.SandiKeluar = h
+	}
+	switch {
+	case m.ResetDarurat:
+		baru.SandiDarurat = ""
+	case m.SandiDaruratBaru != "":
+		h, err := konfig.BuatHash(m.SandiDaruratBaru, "Sandi darurat")
+		if err != nil {
+			balas(false, err.Error())
+			return
+		}
+		baru.SandiDarurat = h
 	}
 	if m.SandiBaru != "" {
 		if err := baru.AturSandi(m.SandiBaru); err != nil {
@@ -1127,7 +1238,12 @@ func (a *Aplikasi) simpanPengaturanLanjut(m pesanMasuk) {
 		return
 	}
 	a.k, a.statusK, a.galatK = baru, konfig.StatusOK, ""
-	a.sandiImpor = ""
+	a.imporK, a.kodeTertunda = nil, map[string]string{}
+	a.terapkanBeranda(baru)
+	if baru.ModePengembang != lama.ModePengembang {
+		a.j.AturDevTools(baru.ModePengembang)
+	}
+	a.j.AturAntiTangkap(!baru.IzinkanScreenshot && !baru.ModePengembang)
 	log.Printf("pengaturan disimpan")
 
 	var ulang []string
@@ -1140,9 +1256,6 @@ func (a *Aplikasi) simpanPengaturanLanjut(m pesanMasuk) {
 	}
 	if baru.AbaikanSertifikat != lama.AbaikanSertifikat {
 		ulang = append(ulang, "sertifikat HTTPS")
-	}
-	if baru.ModePengembang != lama.ModePengembang {
-		ulang = append(ulang, "mode pengembang")
 	}
 	if baru.NamaAplikasi != lama.NamaAplikasi {
 		ulang = append(ulang, "nama jendela")
@@ -1328,9 +1441,9 @@ func (a *Aplikasi) imporPengaturan(sandi string) {
 				balas(map[string]any{"ok": false, "pesan": "Impor gagal: " + err.Error()})
 				return
 			}
-			a.sandiImpor = k.SandiPengawas
-			adaSandi := k.SandiDiatur()
-			k.SandiPengawas = ""
+			a.imporK = k
+			adaSandi := k.SandiPengawas != "" || k.SandiKeluar != "" || k.SandiDarurat != ""
+			k = tanpaRahasia(k)
 			log.Printf("pengaturan diimpor dari %s (belum disimpan)", path)
 			balas(map[string]any{
 				"ok": true, "konfig": k, "ada_sandi": adaSandi, "berkas": filepath.Base(path),
@@ -1338,4 +1451,102 @@ func (a *Aplikasi) imporPengaturan(sandi string) {
 			})
 		})
 	})
+}
+
+// ---- bantuan pengaturan & beranda --------------------------------------------------
+
+// tanpaRahasia salinan pengaturan untuk halaman: hash sandi & kode keluar
+// server tidak pernah dikirim ke JavaScript.
+func tanpaRahasia(k *konfig.Konfig) *konfig.Konfig {
+	s := k.Salin()
+	s.SandiPengawas, s.SandiKeluar, s.SandiDarurat, s.Segel = "", "", "", ""
+	s.KodeKeluarServer = nil
+	return s
+}
+
+func hostKode(m map[string]string) []string {
+	h := make([]string, 0, len(m))
+	for k := range m {
+		h = append(h, k)
+	}
+	slices.Sort(h)
+	return h
+}
+
+// alamatLogo alamat logo di server lokal (berubah bila logo diganti).
+func alamatLogo(logo string) string {
+	if logo == "" {
+		return ""
+	}
+	h := fnv.New32a()
+	h.Write([]byte(logo))
+	return "/logo?v=" + strconv.FormatUint(uint64(h.Sum32()), 36)
+}
+
+func (a *Aplikasi) layaniLogo(w http.ResponseWriter, r *http.Request) {
+	p := a.logo.Load()
+	if p == nil || *p == "" {
+		http.NotFound(w, r)
+		return
+	}
+	jenis, isi, _ := strings.Cut(strings.TrimPrefix(*p, "data:"), ";base64,")
+	data, err := base64.StdEncoding.DecodeString(isi)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", jenis)
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = w.Write(data)
+}
+
+// terapkanBeranda memperbarui logo & daftar pantau aplikasi terlarang.
+func (a *Aplikasi) terapkanBeranda(k *konfig.Konfig) {
+	logo := k.Logo
+	a.logo.Store(&logo)
+	if k.ModePengembang {
+		a.pantau.Store(nil)
+		return
+	}
+	d := k.DaftarTerlarang()
+	a.pantau.Store(&d)
+}
+
+// pantauBeranda memberi tahu siswa bila aplikasi terlarang (RustDesk,
+// AnyDesk, Telegram, ...) dibuka sebelum ujian dimulai.
+func (a *Aplikasi) pantauBeranda() {
+	for range time.Tick(3 * time.Second) {
+		d := a.pantau.Load()
+		if d == nil {
+			continue
+		}
+		nama := namaProses(sistem.CariTerlarang(*d))
+		a.j.Kirim(func() {
+			if a.modeUjian || a.pantau.Load() == nil {
+				return
+			}
+			kunci := strings.Join(nama, ",")
+			if kunci == a.terlarangLapor {
+				return
+			}
+			baru := slices.ContainsFunc(nama, func(n string) bool { return !slices.Contains(strings.Split(a.terlarangLapor, ","), n) })
+			a.terlarangLapor = kunci
+			if baru {
+				log.Printf("aplikasi terlarang terdeteksi di beranda: %s", kunci)
+				a.kirim(map[string]any{"jenis": "terlarang", "nama": nama, "tutup": a.k.TutupAplikasiTerlarang})
+			}
+		})
+	}
+}
+
+// namaProses nama unik (tanpa .exe) dari daftar proses.
+func namaProses(daftar []sistem.Proses) []string {
+	var nama []string
+	for _, p := range daftar {
+		n := strings.TrimSuffix(p.Nama, ".exe")
+		if !slices.Contains(nama, n) {
+			nama = append(nama, n)
+		}
+	}
+	return nama
 }

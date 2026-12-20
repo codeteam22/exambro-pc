@@ -24,6 +24,9 @@ type Jendela struct {
 	p     Penanganan
 	siap  bool
 	pidWV uint32
+	// antiTangkap: jendela disembunyikan dari tangkapan layar juga di luar
+	// ujian (beranda), kecuali pengawas mengizinkan screenshot.
+	antiTangkap bool
 
 	mu      sync.Mutex
 	antrean []func()
@@ -291,6 +294,40 @@ func (j *Jendela) Terkunci() bool { return j.kunci.aktif }
 
 // JumlahMonitor yang terpasang.
 func (j *Jendela) JumlahMonitor() int { return jumlahMonitor() }
+
+// AturAntiTangkap menyembunyikan jendela dari tangkapan layar/rekaman
+// (PrintScreen, Snipping Tool, OBS → hitam) sejak beranda, bukan hanya saat
+// ujian terkunci (thread UI).
+func (j *Jendela) AturAntiTangkap(aktif bool) {
+	j.antiTangkap = aktif
+	if !j.kunci.aktif {
+		aturAfinitas(j.hwnd, aktif)
+	}
+}
+
+// AturDevTools menyalakan/mematikan alat pengembang tanpa membuka ulang
+// aplikasi (thread UI).
+func (j *Jendela) AturDevTools(aktif bool) {
+	j.opsi.DevTools = aktif
+	if j.cr == nil {
+		return
+	}
+	if s, err := j.cr.GetSettings(); err == nil {
+		_ = s.PutAreDevToolsEnabled(aktif)
+		_ = s.PutAreDefaultContextMenusEnabled(aktif)
+		_ = s.PutAreBrowserAcceleratorKeysEnabled(aktif)
+	}
+}
+
+func aturAfinitas(hwnd uintptr, sembunyi bool) {
+	if !sembunyi {
+		pSetWindowDisplayAffinity.Call(hwnd, wdaNone)
+		return
+	}
+	if r, _, _ := pSetWindowDisplayAffinity.Call(hwnd, wdaExcludeFromCapture); r == 0 {
+		pSetWindowDisplayAffinity.Call(hwnd, wdaMonitor) // Windows 10 lama
+	}
+}
 
 // BersihkanClipboard mengosongkan papan klip.
 func (j *Jendela) BersihkanClipboard() { bersihkanClipboard(j.hwnd) }

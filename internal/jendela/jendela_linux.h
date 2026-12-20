@@ -14,6 +14,7 @@ void ex_kunci(int aktif, int izinkan_ss);
 void ex_fokus(void);
 int  ex_jumlah_monitor(void);
 void ex_bersihkan_clipboard(void);
+void ex_devtools(int aktif);
 char *ex_versi_webkit(void);
 
 #endif

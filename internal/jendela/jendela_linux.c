@@ -267,3 +267,9 @@ void ex_kunci(int aktif, int izinkan_ss) {
         if (timer_jaga) { g_source_remove(timer_jaga); timer_jaga = 0; }
     }
 }
+
+void ex_devtools(int aktif) {
+    if (!wv) return;
+    WebKitSettings *st = webkit_web_view_get_settings(wv);
+    webkit_settings_set_enable_developer_extras(st, aktif ? TRUE : FALSE);
+}

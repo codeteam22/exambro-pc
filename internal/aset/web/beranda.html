@@ -30,6 +30,8 @@
   .lencana{display:flex;align-items:center;gap:14px;min-width:0}
   .lencana .perisai{width:46px;height:46px;flex:none;color:var(--emas)}
   .lencana .perisai svg{width:46px;height:46px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+  .lencana .logo{width:54px;height:54px;flex:none;border-radius:10px;background:#fff;padding:4px;object-fit:contain;box-shadow:0 0 0 2px var(--emas)}
+  .lencana .ujian{display:inline-block;margin-left:10px;padding:1px 8px;border-radius:4px;background:rgba(201,151,43,.18);color:#F1D9A6;font-size:12px;font-family:var(--papan);letter-spacing:.5px;vertical-align:1px}
   .lencana h1{margin:0;font-family:var(--papan);font-weight:600;font-size:22px;letter-spacing:.6px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .lencana p{margin:2px 0 0;color:#B9C8DA;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .waktu{text-align:right;grid-column:3}
@@ -216,9 +218,17 @@
   .saklar input:checked+.rel::after{transform:translateX(20px)}
   .saklar input:focus-visible+.rel{outline:2.5px solid var(--emas);outline-offset:2px}
   .saklar.bahaya input:checked+.rel{background:var(--gagal)}
-  .server-baris{display:grid;grid-template-columns:200px 1fr 40px;gap:10px;align-items:center;margin-bottom:10px}
-  .server-baris button{padding:0;width:40px;height:40px}
-  .server-kepala{display:grid;grid-template-columns:200px 1fr 40px;gap:10px;font-size:12px;color:var(--samar);font-family:var(--papan);letter-spacing:1px;text-transform:uppercase;margin:14px 0 6px}
+  .server-baris{display:grid;grid-template-columns:200px 1fr auto 40px;gap:10px;align-items:center;margin-bottom:10px}
+  .server-baris .b-hantu{padding:0;width:40px;height:40px}
+  .server-baris .bCek{height:40px}
+  .server-info{grid-column:1/-1;font-size:12.5px;line-height:1.55;color:var(--redup);margin:-2px 0 6px}
+  .server-info:empty{display:none}
+  .server-info.ok{color:#134E33}.server-info.gagal{color:#7A1A14}
+  .server-info.lamtim{background:var(--lulus-l);border:1px solid #B5DBC6;border-radius:8px;padding:10px 12px;color:#134E33}
+  .logo-atur{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+  .logo-atur .pratinjau{width:84px;height:84px;border:1px dashed var(--garis);border-radius:12px;display:grid;place-items:center;background:#fff;overflow:hidden;color:var(--samar);font-size:11px;text-align:center}
+  .logo-atur .pratinjau img{max-width:76px;max-height:76px}
+  .server-kepala{display:grid;grid-template-columns:200px 1fr auto 40px;gap:10px;font-size:12px;color:var(--samar);font-family:var(--papan);letter-spacing:1px;text-transform:uppercase;margin:14px 0 6px}
   .angka{display:flex;align-items:center;border:1.5px solid #C6D0DC;border-radius:9px;overflow:hidden;width:150px;justify-self:end}
   .angka button{border-radius:0;padding:0;width:42px;height:40px;background:#F3F5F8;color:var(--tinta);font-size:18px}
   .angka input{border:0;border-radius:0;text-align:center;font-family:var(--papan);font-size:17px;box-shadow:none!important;padding:8px 0}
@@ -299,8 +309,9 @@
 
 <header class="kepala">
   <div class="lencana">
+    <img class="logo sembunyi" id="logoSekolah" alt="Logo sekolah">
     <div class="perisai"><svg viewBox="0 0 48 48"><path d="M24 4l16 6v12c0 10.5-6.8 18.6-16 22-9.2-3.4-16-11.5-16-22V10z"/><path d="M24 10l10 3.8v8.2c0 7-4.4 12.4-10 14.8-5.6-2.4-10-7.8-10-14.8v-8.2z" opacity=".55"/><path d="M18.5 23.5l4 4 7.5-8"/></svg></div>
-    <div style="min-width:0"><h1 id="nama">Ujian Online</h1><p id="sekolah">Ujian berbasis komputer</p></div>
+    <div style="min-width:0"><h1 id="nama">Ujian Online</h1><p><span id="sekolah">Ujian berbasis komputer</span><span class="ujian sembunyi" id="namaUjian"></span></p></div>
   </div>
   <div class="waktu"><b id="jam">--:--:--</b><span id="tanggal"></span></div>
   <div class="plat" title="Sebutkan nomor ini ke pengawas bila ada kendala">
@@ -412,7 +423,7 @@
       <button data-bag="keamanan"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Keamanan</button>
       <button data-bag="webcam"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="10" r="7"/><circle cx="12" cy="10" r="2.5"/><path d="M8 20h8M12 17v3"/></svg>Webcam</button>
       <button data-bag="aplikasi"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>Aplikasi terlarang</button>
-      <button data-bag="sandi"><svg class="i" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg>Sandi pengawas<span class="tanda sembunyi" id="tandaSandi"></span></button>
+      <button data-bag="sandi"><svg class="i" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg>Sandi<span class="tanda sembunyi" id="tandaSandi"></span></button>
       <hr>
       <button data-bag="cadangan"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 17v3h16v-3"/></svg>Cadangan pengaturan</button>
       <button data-bag="pembaruan"><svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg>Pembaruan</button>
@@ -428,16 +439,22 @@
         <p class="ket">Nama yang tampil di bagian atas layar siswa.</p>
         <div class="kotak">
           <div class="baris"><div class="lbl"><b>Nama aplikasi</b><small>Judul utama, misalnya "Ujian Online" atau "Asesmen Sumatif".</small></div><input type="text" data-k="nama_aplikasi" maxlength="60"></div>
-          <div class="baris"><div class="lbl"><b>Nama sekolah</b><small>Tampil di bawah judul.</small></div><input type="text" data-k="nama_sekolah" placeholder="SMK Negeri 1 …" maxlength="80"></div>
+          <div class="baris"><div class="lbl"><b>Nama sekolah</b><small>Tampil di bawah judul.</small></div><input type="text" data-k="nama_sekolah" placeholder="SMK Negeri 1 …" maxlength="100"></div>
+          <div class="baris"><div class="lbl"><b>Nama ujian</b><small>Opsional, tampil di samping nama sekolah.</small></div><input type="text" data-k="nama_ujian" placeholder="PAS Ganjil 2026/2027" maxlength="100"></div>
+          <div class="baris"><div class="lbl"><b>Logo sekolah</b><small>Tampil di samping nama ujian di bagian atas layar. PNG atau JPG, otomatis dikecilkan. Ikut tersimpan di cadangan pengaturan.</small></div>
+            <div class="logo-atur"><div class="pratinjau"><img id="pratinjauLogo" class="sembunyi" alt=""><span id="kosongLogo">Belum ada logo</span></div>
+              <div style="display:flex;flex-direction:column;gap:8px"><label class="b-kedua b-kecil" style="cursor:pointer">Unggah logo…<input type="file" id="fLogo" accept="image/png,image/jpeg,image/webp" hidden></label><button type="button" class="b-hantu b-kecil" id="bHapusLogo">Hapus logo</button></div></div></div>
+          <div class="galat" id="gLogo"></div>
+          <div class="baris tumpuk"><div class="lbl"><b>Pengumuman</b><small>Opsional, tampil di beranda siswa sebelum ujian.</small></div><textarea data-k="pengumuman" rows="2" maxlength="500" placeholder="Contoh: Kerjakan dengan jujur. Bila ada kendala angkat tangan."></textarea></div>
         </div>
       </section>
 
       <!-- Server -->
       <section class="bagian" data-bagian="server">
         <h3>Server ujian</h3>
-        <p class="ket">Alamat web ujian (CBT) yang bisa dipilih siswa di tahap "Masuk ujian". Boleh <code>https://</code> atau <code>http://</code>; bila awalan tidak ditulis, aplikasi mencoba HTTPS lebih dulu lalu HTTP.</p>
+        <p class="ket">Alamat web ujian (CBT) yang bisa dipilih siswa di tahap "Masuk ujian". Boleh <code>https://</code> atau <code>http://</code>; bila awalan tidak ditulis, aplikasi mencoba HTTPS lebih dulu lalu HTTP. Tekan <b>Cek</b>: bila server adalah CBT Ujian Online, nama aplikasi, sekolah, ujian, logo, dan kode keluar langsung diambil dari server.</p>
         <div class="kotak">
-          <div class="server-kepala"><span>Nama tampilan</span><span>Alamat server</span><span></span></div>
+          <div class="server-kepala"><span>Nama tampilan</span><span>Alamat server</span><span></span><span></span></div>
           <div id="daftarServer"></div>
           <div style="padding:4px 0 16px"><button class="b-kedua b-kecil" id="bTambahServer"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Tambah server</button></div>
         </div>
@@ -454,7 +471,7 @@
         <p class="ket">Atur seberapa ketat komputer dikunci selama ujian.</p>
         <div class="kotak">
           <h4>Pelanggaran</h4>
-          <div class="baris"><div class="lbl"><b>Kunci ujian setelah … pelanggaran</b><small>Saat batas tercapai, layar siswa terkunci sampai pengawas memasukkan sandi. Isi 0 bila pelanggaran hanya dicatat.</small></div>
+          <div class="baris"><div class="lbl"><b>Kunci ujian setelah … pelanggaran</b><small>Saat batas tercapai, layar siswa terkunci sampai pengawas memasukkan sandi keluar ujian. Isi 0 bila pelanggaran hanya dicatat.</small></div>
             <div class="angka"><button type="button" data-langkah="-1">−</button><input type="number" data-n="maks_pelanggaran" min="0" max="99"><button type="button" data-langkah="1">+</button></div></div>
         </div>
         <div class="kotak">
@@ -466,12 +483,13 @@
           <h4>Komputer yang ditolak</h4>
           <label class="saklar"><div><b>Tolak mesin virtual</b><small>Menolak VirtualBox, VMware, Hyper-V, dan sejenisnya.</small></div><input type="checkbox" data-b="tolak_mesin_virtual"><span class="rel"></span></label>
           <label class="saklar"><div><b>Tolak Remote Desktop</b><small>Menolak aplikasi yang dibuka lewat sesi Remote Desktop.</small></div><input type="checkbox" data-b="tolak_remote_desktop"><span class="rel"></span></label>
+          <div class="baris"><div class="lbl"><b>Baterai minimum (%)</b><small>Laptop dengan baterai di bawah batas ini dan tidak dicolokkan tidak bisa memulai ujian. Isi 0 bila hanya peringatan.</small></div><input type="number" id="fBaterai" min="0" max="90" style="max-width:120px"></div>
         </div>
         <div class="kotak">
           <h4>Selama ujian</h4>
           <label class="saklar"><div><b>Blokir salin dan tempel</b><small>Ctrl+C, Ctrl+V, dan Ctrl+X tidak berfungsi.</small></div><input type="checkbox" data-b="blokir_salin_tempel"><span class="rel"></span></label>
           <label class="saklar"><div><b>Izinkan memperbesar tampilan</b><small>Siswa boleh memperbesar soal dengan Ctrl + roda mouse.</small></div><input type="checkbox" data-b="izinkan_zoom"><span class="rel"></span></label>
-          <label class="saklar"><div><b>Web ujian boleh menutup aplikasi</b><small>Setelah siswa menekan "Selesai" di web ujian, aplikasi boleh tertutup sendiri tanpa sandi pengawas.</small></div><input type="checkbox" data-b="izinkan_keluar_dari_web"><span class="rel"></span></label>
+          <label class="saklar"><div><b>Web ujian boleh menutup aplikasi</b><small>Setelah siswa menekan "Selesai" di web ujian, aplikasi boleh tertutup sendiri tanpa sandi.</small></div><input type="checkbox" data-b="izinkan_keluar_dari_web"><span class="rel"></span></label>
           <label class="saklar"><div><b>Minta hak Administrator saat dibuka</b><small>Diperlukan agar Task Manager di layar Ctrl+Alt+Del ikut dimatikan. Windows akan menampilkan konfirmasi setiap kali aplikasi dibuka.</small></div><input type="checkbox" data-b="minta_admin"><span class="rel"></span></label>
         </div>
       </section>
@@ -511,11 +529,24 @@
 
       <!-- Sandi -->
       <section class="bagian" data-bagian="sandi">
-        <h3>Sandi pengawas</h3>
-        <p class="ket">Sandi untuk membuka pengaturan ini, membuka ujian yang terkunci, dan menutup aplikasi saat ujian.</p>
+        <h3>Sandi</h3>
+        <p class="ket">Sandi pengawas membuka Pengaturan ini. Untuk <b>keluar dari ujian</b> dan <b>membuka layar yang terkunci</b> dipakai: kode keluar dari server CBT (bila diatur admin di menu Aplikasi Android) → bila tidak ada, sandi keluar ujian di bawah → bila belum dibuat, sandi pengawas. Sandi darurat selalu bisa dipakai.</p>
         <div class="kotak">
+          <h4>Sandi pengawas</h4>
           <div class="baris"><div class="lbl"><b>Sandi baru</b><small id="ketSandi">Kosongkan bila tidak ingin mengganti.</small></div><input type="password" id="fSandi1" autocomplete="new-password"></div>
           <div class="baris"><div class="lbl"><b>Ulangi sandi baru</b><small>Ketik sekali lagi untuk memastikan.</small></div><input type="password" id="fSandi2" autocomplete="new-password"></div>
+        </div>
+        <div class="kotak">
+          <h4>Sandi keluar ujian</h4>
+          <p class="catatan" id="ketKeluar" style="margin:10px 0 0"></p>
+          <div class="baris"><div class="lbl"><b>Sandi keluar baru</b><small>Minimal 6 karakter. Kosongkan bila tidak ingin mengganti.</small></div><input type="password" id="fKeluar1" autocomplete="new-password"></div>
+          <div class="baris"><div class="lbl"><b>Ulangi sandi keluar</b><small><button type="button" class="b-hantu b-kecil" id="bHapusKeluar" style="padding:0">Hapus sandi keluar (kembali memakai sandi pengawas)</button></small></div><input type="password" id="fKeluar2" autocomplete="new-password"></div>
+        </div>
+        <div class="kotak">
+          <h4>Sandi darurat</h4>
+          <p class="catatan" id="ketDarurat" style="margin:10px 0 0"></p>
+          <div class="baris"><div class="lbl"><b>Sandi darurat baru</b><small>Minimal 6 karakter. Selalu bisa dipakai keluar ujian dan membuka layar terkunci.</small></div><input type="password" id="fDarurat1" autocomplete="new-password"></div>
+          <div class="baris"><div class="lbl"><b>Ulangi sandi darurat</b><small><button type="button" class="b-hantu b-kecil" id="bResetDarurat" style="padding:0">Kembalikan ke sandi bawaan</button></small></div><input type="password" id="fDarurat2" autocomplete="new-password"></div>
         </div>
       </section>
 
@@ -528,7 +559,7 @@
             <span class="ik"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 17v3h16v-3"/></svg></span>
             <b>Ekspor ke berkas</b>
             <p>Menyimpan semua isian di halaman ini ke berkas <code>.json</code>. Berkas boleh disunting dengan Notepad sebelum diimpor.</p>
-            <label><input type="checkbox" id="sertakanSandi" checked>Sertakan sandi pengawas (tersimpan teracak)</label>
+            <label><input type="checkbox" id="sertakanSandi" checked>Sertakan sandi pengawas, sandi keluar, dan sandi darurat (tersimpan teracak)</label>
             <button class="b-utama" id="bEkspor">Ekspor pengaturan…</button>
           </div>
           <div class="kotak">
@@ -779,6 +810,7 @@
     if (!K.sandi_diatur) b.push(['waspada', '<b>Sandi pengawas belum dibuat.</b> Ujian tidak bisa dimulai sebelum sandi dibuat.', '<button class="b-utama b-kecil" data-atur>Buat sandi</button>']);
     if (K.mode_pengembang) b.push(['waspada', '<b>Mode pengembang aktif</b> — penguncian komputer mati. Jangan dipakai untuk ujian sungguhan.']);
     if (K.galat_konfig) b.push(['bahaya', esc(K.galat_konfig)]);
+    if (K.pengumuman) b.push(['info', '<b>Pengumuman:</b> ' + esc(K.pengumuman).replace(/\n/g, '<br>')]);
     const p = K.pembaruan || {};
     if (p.memasang) {
       b.push(['info', `Mengunduh versi <b>${esc(p.versi)}</b>… <span id="persen">${p.persen || 0}%</span><div class="progres"><i id="bar" style="width:${p.persen || 0}%"></i></div>`]);
@@ -798,6 +830,12 @@
     document.title = K.aplikasi;
     $('#nama').textContent = K.aplikasi;
     $('#sekolah').textContent = K.sekolah || 'Ujian berbasis komputer';
+    $('#namaUjian').textContent = K.nama_ujian || '';
+    $('#namaUjian').classList.toggle('sembunyi', !K.nama_ujian);
+    const logo = $('#logoSekolah');
+    if (K.logo) { if (logo.getAttribute('src') !== K.logo) logo.src = K.logo; }
+    logo.classList.toggle('sembunyi', !K.logo);
+    $('.lencana .perisai').classList.toggle('sembunyi', !!K.logo);
     $('#komputer').textContent = K.komputer || '–';
     $('#ip').textContent = K.ip ? 'IP ' + K.ip : 'Tidak ada jaringan';
     $('#infoVersi').textContent = `Versi ${K.versi} · ${K.os}`;
@@ -885,12 +923,123 @@
     const d = document.createElement('div');
     d.className = 'server-baris';
     d.innerHTML = `<input type="text" class="sNama" placeholder="Ujian Kelas XII" maxlength="60"><input type="text" class="sUrl" placeholder="https://cbt.sekolah.sch.id">
+      <button type="button" class="b-kedua b-kecil bCek" title="Cek koneksi & ambil setelan server CBT">Cek</button>
       <button class="b-hantu" title="Hapus server"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>`;
     $('.sNama', d).value = s.nama || ''; $('.sUrl', d).value = s.url || '';
-    $('button', d).onclick = () => { d.remove(); if (!$('#daftarServer').children.length) barisServer(); segarkanStatus(); };
+    $('.b-hantu', d).onclick = () => { info.remove(); d.remove(); if (!$('#daftarServer').children.length) barisServer(); segarkanStatus(); };
+    $('.bCek', d).onclick = () => cekBaris(d);
+    $('.sUrl', d).onkeydown = (e) => { if (e.key === 'Enter') cekBaris(d); };
+    const info = document.createElement('div');
+    info.className = 'server-info';
+    d.appendChild(info);
     $('#daftarServer').appendChild(d);
     return d;
   };
+  let idCek = 0;
+  const cekBaris = (d) => {
+    const u = $('.sUrl', d).value.trim(), info = $('.server-info', d);
+    if (!u) { info.className = 'server-info gagal'; info.textContent = 'Isi alamat server dulu.'; return; }
+    d.dataset.cek = String(++idCek);
+    info.className = 'server-info'; info.textContent = 'Memeriksa server…';
+    $('.bCek', d).disabled = true;
+    kirim({ aksi: 'cek_server', url: u, id: idCek });
+  };
+  const aturNilai = (kunci, v) => { const el = $(`[data-k="${kunci}"]`); if (el && v) el.value = v; };
+  // Server CBT Ujian Online terdeteksi → setelan langsung diisi dari server.
+  const terimaCekServer = async (o) => {
+    const d = $$('.server-baris').find((x) => x.dataset.cek === String(o.id));
+    if (!d) return;
+    $('.bCek', d).disabled = false;
+    const info = $('.server-info', d), L = o.lamtim;
+    if (!o.ok) { info.className = 'server-info gagal'; info.textContent = '✗ ' + o.pesan; return; }
+    if (!L) {
+      if (o.url) $('.sUrl', d).value = o.url;
+      info.className = 'server-info ok';
+      info.textContent = '✓ ' + o.pesan + '. Server ini bukan CBT Ujian Online — keluar ujian memakai sandi keluar exambro.';
+      segarkanStatus();
+      return;
+    }
+    $('.sUrl', d).value = L.url_ujian;
+    if (!$('.sNama', d).value.trim()) $('.sNama', d).value = L.nama_sekolah || L.nama_aplikasi || '';
+    const diambil = [];
+    if (L.nama_aplikasi) { aturNilai('nama_aplikasi', L.nama_aplikasi); diambil.push('nama aplikasi'); }
+    if (L.nama_sekolah) { aturNilai('nama_sekolah', L.nama_sekolah); diambil.push('nama sekolah'); }
+    if (L.nama_ujian) { aturNilai('nama_ujian', L.nama_ujian); diambil.push('nama ujian'); }
+    if (L.pengumuman) { aturNilai('pengumuman', L.pengumuman); diambil.push('pengumuman'); }
+    if (L.baterai_min != null) { $('#fBaterai').value = L.baterai_min; diambil.push(`baterai minimum ${L.baterai_min}%`); }
+    if (L.logo) {
+      try { logoData = await kecilkanLogo(L.logo); gambarLogo(); diambil.push('logo'); } catch (e) { /* logo rusak: lewati */ }
+    }
+    let ua = '';
+    if (L.proteksi && !L.diterima) {
+      const t = tokenUA();
+      if (!t.includes('exambro')) { $('#fUA').value = [...t, 'exambro'].join(' '); gambarUA(); }
+      ua = ' Proteksi Exambro aktif dan User-Agent lama ditolak server — kata <code>exambro</code> ditambahkan (berlaku setelah aplikasi dibuka ulang). Bila tetap ditolak, tambahkan <code>UjianOnlinePC</code> ke daftar User-Agent Proteksi Exambro di server.';
+    } else if (L.proteksi) ua = ' Proteksi Exambro aktif — aplikasi ini diterima server.';
+    info.className = 'server-info lamtim';
+    info.innerHTML = `<b>✓ Server CBT Ujian Online terdeteksi</b> · ${esc(o.pesan)}<br>
+      Diambil dari server: ${diambil.length ? esc(diambil.join(', ')) : 'tidak ada setelan khusus'}.<br>
+      Keluar ujian: ${L.kode_keluar ? '<b>kode keluar dari server</b> (diatur admin di menu Aplikasi Android).' : 'admin belum mengatur kode keluar — memakai sandi keluar exambro.'}${ua}<br>
+      Tekan <b>Simpan pengaturan</b> untuk menerapkan.`;
+    segarkanStatus();
+  };
+
+  // logo sekolah: dikecilkan ke 256 piksel (PNG) sebelum disimpan
+  let logoData = '';
+  const gambarLogo = () => {
+    const img = $('#pratinjauLogo');
+    if (logoData) img.src = logoData; else img.removeAttribute('src');
+    img.classList.toggle('sembunyi', !logoData);
+    $('#kosongLogo').classList.toggle('sembunyi', !!logoData);
+    $('#bHapusLogo').disabled = !logoData;
+  };
+  const kecilkanLogo = (src) => new Promise((ok, gagal) => {
+    const im = new Image();
+    im.onload = () => {
+      const skala = Math.min(1, 256 / Math.max(im.naturalWidth, im.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(im.naturalWidth * skala));
+      c.height = Math.max(1, Math.round(im.naturalHeight * skala));
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      let hasil = c.toDataURL('image/png');
+      if (hasil.length > 390000) hasil = c.toDataURL('image/jpeg', 0.85);
+      ok(hasil);
+    };
+    im.onerror = () => gagal(new Error('gambar tidak bisa dibaca'));
+    im.src = src;
+  });
+  $('#fLogo').onchange = () => {
+    const f = $('#fLogo').files[0];
+    $('#fLogo').value = '';
+    if (!f) return;
+    if (f.size > 5 * 1024 * 1024) { $('#gLogo').textContent = 'Berkas terlalu besar (maksimal 5 MB).'; return; }
+    const fr = new FileReader();
+    fr.onload = async () => {
+      try { logoData = await kecilkanLogo(fr.result); $('#gLogo').textContent = ''; }
+      catch (e) { $('#gLogo').textContent = 'Berkas bukan gambar yang bisa dibaca. Pakai PNG atau JPG.'; }
+      gambarLogo(); segarkanStatus();
+    };
+    fr.readAsDataURL(f);
+  };
+  $('#bHapusLogo').onclick = () => { logoData = ''; gambarLogo(); segarkanStatus(); };
+
+  // sandi keluar & darurat
+  let infoSandi = {}, hapusKeluar = false, resetDarurat = false;
+  const gambarSandi = () => {
+    const kode = infoSandi.kode_server || [];
+    const sv = kode.length ? ` Server CBT dengan kode keluar dari admin: ${kode.map(esc).join(', ')} — di server itu kode dari server yang dipakai.` : '';
+    $('#ketKeluar').innerHTML = (hapusKeluar ? '<b>Akan dihapus saat disimpan</b> — keluar ujian kembali memakai sandi pengawas.'
+      : infoSandi.sandi_keluar_diatur ? 'Sudah dibuat. Dipakai untuk server selain CBT Ujian Online, atau CBT tanpa kode keluar.'
+      : 'Belum dibuat — keluar ujian memakai sandi pengawas.') + sv;
+    $('#bHapusKeluar').classList.toggle('sembunyi', !infoSandi.sandi_keluar_diatur || hapusKeluar);
+    const bawaan = resetDarurat || infoSandi.darurat_bawaan;
+    $('#ketDarurat').innerHTML = bawaan
+      ? `Masih memakai sandi bawaan <code>${esc(infoSandi.darurat_bawaan_teks || '')}</code>${resetDarurat ? ' (dikembalikan saat disimpan)' : ''}. Sebaiknya diganti agar tidak mudah ditebak siswa.`
+      : 'Sudah diganti dari sandi bawaan.';
+    $('#bResetDarurat').classList.toggle('sembunyi', bawaan);
+  };
+  $('#bHapusKeluar').onclick = () => { hapusKeluar = true; $('#fKeluar1').value = $('#fKeluar2').value = ''; gambarSandi(); segarkanStatus(); };
+  $('#bResetDarurat').onclick = () => { resetDarurat = true; $('#fDarurat1').value = $('#fDarurat2').value = ''; gambarSandi(); segarkanStatus(); };
   $('#bTambahServer').onclick = () => $('.sNama', barisServer()).focus();
 
   // aplikasi terlarang (chip)
@@ -931,6 +1080,10 @@
     daftarApp = [...(k.aplikasi_terlarang || [])];
     gambarApp();
     $('#fSandi1').value = ''; $('#fSandi2').value = '';
+    ['#fKeluar1', '#fKeluar2', '#fDarurat1', '#fDarurat2'].forEach((x) => $(x).value = '');
+    hapusKeluar = false; resetDarurat = false; gambarSandi();
+    logoData = k.logo || ''; gambarLogo(); $('#gLogo').textContent = '';
+    $('#fBaterai').value = k.baterai_min || 0;
     $('#ketSandi').textContent = sandiDiatur ? 'Kosongkan bila tidak ingin mengganti.' : 'Wajib diisi, minimal 6 karakter.';
     $('#tandaSandi').classList.toggle('sembunyi', sandiDiatur);
     $('#gAtur').textContent = ''; $('#gCadangan').textContent = '';
@@ -967,9 +1120,12 @@
     k.wajib_webcam = mode === 'wajib';
     k.server = $$('.server-baris').map((d) => ({ nama: $('.sNama', d).value.trim(), url: $('.sUrl', d).value.trim() })).filter((s) => s.url);
     k.aplikasi_terlarang = [...daftarApp];
+    k.logo = logoData;
+    k.baterai_min = Math.max(0, Math.min(90, parseInt($('#fBaterai').value || '0', 10) || 0));
     return k;
   };
-  const ubah = () => $('#mAtur').classList.contains('buka') && (JSON.stringify(kumpulkan()) !== awal || $('#fSandi1').value !== '' || adaSandiImpor);
+  const ubah = () => $('#mAtur').classList.contains('buka') && (JSON.stringify(kumpulkan()) !== awal || $('#fSandi1').value !== '' ||
+    $('#fKeluar1').value !== '' || $('#fDarurat1').value !== '' || hapusKeluar || resetDarurat || adaSandiImpor || $$('.server-info.lamtim').length > 0);
   const segarkanStatus = () => {
     const el = $('#aturStatus');
     const u = ubah();
@@ -985,17 +1141,23 @@
     const tgl = o.dibuat ? new Date(o.dibuat).toLocaleString('id-ID') : '';
     el.className = 'pemberitahuan sukses';
     el.innerHTML = `<div><b>Pengaturan dari ${esc(o.berkas)} sudah dimuat.</b> ${o.komputer ? `Dibuat di komputer ${esc(o.komputer)}` : ''}${tgl ? ` pada ${esc(tgl)}` : ''}.
-      Periksa setiap bagian, lalu tekan <b>Simpan pengaturan</b>.${o.ada_sandi ? '<label><input type="checkbox" id="pakaiSandiImpor" checked> Pakai juga sandi pengawas dari berkas</label>' : ''}</div>`;
+      Periksa setiap bagian, lalu tekan <b>Simpan pengaturan</b>.${o.ada_sandi ? '<label><input type="checkbox" id="pakaiSandiImpor" checked> Pakai juga sandi dari berkas</label>' : ''}</div>`;
   };
 
   $('#bSimpan').onclick = () => {
     const s1 = $('#fSandi1').value, s2 = $('#fSandi2').value;
     if (s1 !== s2) { $('#gAtur').textContent = 'Ulangan sandi baru tidak sama.'; bagianAktif('sandi'); return; }
     if (s1 && s1.length < 6) { $('#gAtur').textContent = 'Sandi pengawas minimal 6 karakter.'; bagianAktif('sandi'); return; }
+    const k1 = $('#fKeluar1').value, k2 = $('#fKeluar2').value, d1 = $('#fDarurat1').value, d2 = $('#fDarurat2').value;
+    if (k1 !== k2) { $('#gAtur').textContent = 'Ulangan sandi keluar tidak sama.'; bagianAktif('sandi'); return; }
+    if (k1 && k1.length < 6) { $('#gAtur').textContent = 'Sandi keluar ujian minimal 6 karakter.'; bagianAktif('sandi'); return; }
+    if (d1 !== d2) { $('#gAtur').textContent = 'Ulangan sandi darurat tidak sama.'; bagianAktif('sandi'); return; }
+    if (d1 && d1.length < 6) { $('#gAtur').textContent = 'Sandi darurat minimal 6 karakter.'; bagianAktif('sandi'); return; }
     const pakai = adaSandiImpor && $('#pakaiSandiImpor') && $('#pakaiSandiImpor').checked;
     if (!s1 && !(K && K.sandi_diatur) && !pakai) { $('#gAtur').textContent = 'Buat sandi pengawas terlebih dahulu.'; bagianAktif('sandi'); $('#fSandi1').focus(); return; }
     $('#bSimpan').disabled = true;
-    kirim({ aksi: 'pengaturan_simpan', sandi: sandiPengaturan, sandi_baru: s1, konfig: kumpulkan(), pakai_sandi_impor: !!pakai });
+    kirim({ aksi: 'pengaturan_simpan', sandi: sandiPengaturan, sandi_baru: s1, konfig: kumpulkan(), pakai_sandi_impor: !!pakai,
+      sandi_keluar_baru: k1, hapus_sandi_keluar: hapusKeluar && !k1, sandi_darurat_baru: d1, reset_darurat: resetDarurat && !d1 });
   };
 
   $('#bEkspor').onclick = () => {
@@ -1047,6 +1209,7 @@
         $('#ketVersi').textContent = `Versi terpasang: ${o.versi}. Aplikasi memeriksa versi baru setiap kali dibuka.`;
         $('#ketRepo').textContent = o.repo_bawaan ? `Kosongkan untuk memakai repo bawaan (${o.repo_bawaan}).` : 'Isi format pemilik/repo.';
         versiApp = o.versi;
+        infoSandi = o;
         isiForm(o.konfig, o.sandi_diatur);
         gambarUA();
         awal = JSON.stringify(kumpulkan());
@@ -1079,6 +1242,13 @@
         bagianAktif('sekolah');
         segarkanStatus();
         break;
+      case 'cek_server': terimaCekServer(o); break;
+      case 'terlarang': {
+        const n = (o.nama || []).join(', ');
+        toast(`Aplikasi terlarang terdeteksi: ${n}. ` + (o.tutup ? 'Aplikasi itu akan ditutup paksa saat ujian dimulai — simpan pekerjaan Anda.' : 'Tutup aplikasi itu sebelum memulai ujian.'), 'bahaya', 9000);
+        if (tahap === 1) jalankanPemeriksaan();
+        break;
+      }
       case 'pembaruan_kemajuan': {
         if (K) K.pembaruan = Object.assign(K.pembaruan || {}, { memasang: true, persen: o.persen, versi: o.versi });
         const bar = $('#bar'), ps = $('#persen');

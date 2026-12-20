@@ -19,12 +19,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/codeteam22/exambro-pc/internal/versi"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // Server adalah satu alamat ujian yang bisa dipilih siswa di beranda.
@@ -35,9 +37,18 @@ type Server struct {
 
 // Konfig adalah isi config.json.
 type Konfig struct {
-	NamaAplikasi string   `json:"nama_aplikasi"`
-	NamaSekolah  string   `json:"nama_sekolah"`
-	Server       []Server `json:"server"`
+	NamaAplikasi string `json:"nama_aplikasi"`
+	NamaSekolah  string `json:"nama_sekolah"`
+	// NamaUjian misal "PAS Ganjil 2026/2027" — tampil di bawah nama sekolah.
+	NamaUjian string `json:"nama_ujian"`
+	// Logo sekolah: data URI gambar PNG (dikecilkan halaman pengaturan).
+	Logo string `json:"logo"`
+	// Pengumuman dari pengawas, tampil di beranda.
+	Pengumuman string `json:"pengumuman"`
+	// BateraiMin: ujian tidak bisa dimulai bila baterai di bawah persen ini
+	// dan tidak sedang diisi. 0 = hanya peringatan.
+	BateraiMin int      `json:"baterai_min"`
+	Server     []Server `json:"server"`
 	// KunciServer: siswa hanya boleh memilih server dari daftar, tidak boleh
 	// mengetik alamat sendiri.
 	KunciServer bool `json:"kunci_server"`
@@ -45,9 +56,18 @@ type Konfig struct {
 	// "*.google.com" untuk Google Form). Host server otomatis diizinkan.
 	DomainTambahan []string `json:"domain_tambahan"`
 
-	// SandiPengawas: hash PBKDF2. Dipakai untuk keluar saat ujian, membuka
-	// layar terkunci, dan membuka menu Pengaturan.
+	// SandiPengawas: hash PBKDF2 untuk membuka menu Pengaturan.
 	SandiPengawas string `json:"sandi_pengawas"`
+	// SandiKeluar: hash PBKDF2 sandi keluar ujian & membuka layar terkunci,
+	// dipakai bila server ujian bukan lamtim CBT (atau lamtim tanpa kode
+	// keluar). Kosong = memakai sandi pengawas.
+	SandiKeluar string `json:"sandi_keluar"`
+	// SandiDarurat: hash PBKDF2 sandi cadangan yang selalu bisa dipakai keluar
+	// & membuka kunci. Kosong = sandi bawaan SandiDaruratBawaan.
+	SandiDarurat string `json:"sandi_darurat"`
+	// KodeKeluarServer: host server lamtim CBT → hash bcrypt kode keluar yang
+	// diatur admin (Aplikasi Android). Diperbarui tiap ujian dimulai.
+	KodeKeluarServer map[string]string `json:"kode_keluar_server,omitempty"`
 
 	// IzinkanKeluarDariWeb: halaman ujian boleh menutup aplikasi tanpa sandi
 	// lewat ExamBro.keluar() (misal setelah siswa menekan "Selesai").
@@ -163,8 +183,9 @@ func Bawaan() *Konfig {
 		TutupAplikasiTerlarang: true,
 		AplikasiTerlarang:      append([]string(nil), AplikasiTerlarangBawaan...),
 		IzinkanZoom:            true,
-		UserAgentTambahan:      "UjianOnlinePC",
-		PeriksaPembaruan:       true,
+		// "exambro" ada di daftar User-Agent bawaan Proteksi Exambro lamtim CBT.
+		UserAgentTambahan: "UjianOnlinePC exambro",
+		PeriksaPembaruan:  true,
 	}
 }
 
@@ -283,6 +304,15 @@ func (k *Konfig) rapikan() {
 	if k.WajibWebcam {
 		k.IzinkanKamera = true
 	}
+	k.BateraiMin = max(0, min(90, k.BateraiMin))
+	if !LogoSah(k.Logo) {
+		k.Logo = ""
+	}
+	for h, v := range k.KodeKeluarServer {
+		if !polaBcrypt.MatchString(v) {
+			delete(k.KodeKeluarServer, h)
+		}
+	}
 	bersih := k.Server[:0]
 	for _, s := range k.Server {
 		s.Nama = strings.TrimSpace(s.Nama)
@@ -360,30 +390,93 @@ func cocokHost(host, pola string) bool {
 
 const iterasiSandi = 120_000
 
-// AturSandi menyimpan hash sandi baru (minimal 6 karakter).
-func (k *Konfig) AturSandi(sandi string) error {
+// SandiDaruratBawaan berlaku selama pengawas belum mengganti sandi darurat.
+const SandiDaruratBawaan = "lamtim"
+
+// BuatHash membuat hash PBKDF2 sandi (minimal 6 karakter).
+func BuatHash(sandi, nama string) (string, error) {
 	if len([]rune(sandi)) < 6 {
-		return errors.New("sandi pengawas minimal 6 karakter")
+		return "", fmt.Errorf("%s minimal 6 karakter", nama)
 	}
 	garam := make([]byte, 16)
 	if _, err := rand.Read(garam); err != nil {
-		return err
+		return "", err
 	}
 	h, err := pbkdf2.Key(sha256.New, sandi, garam, iterasiSandi, 32)
 	if err != nil {
-		return err
+		return "", err
 	}
-	k.SandiPengawas = fmt.Sprintf("pbkdf2-sha256$%d$%s$%s", iterasiSandi,
-		base64.RawStdEncoding.EncodeToString(garam), base64.RawStdEncoding.EncodeToString(h))
-	return nil
+	return fmt.Sprintf("pbkdf2-sha256$%d$%s$%s", iterasiSandi,
+		base64.RawStdEncoding.EncodeToString(garam), base64.RawStdEncoding.EncodeToString(h)), nil
+}
+
+// AturSandi menyimpan hash sandi pengawas baru (minimal 6 karakter).
+func (k *Konfig) AturSandi(sandi string) error {
+	h, err := BuatHash(sandi, "sandi pengawas")
+	if err == nil {
+		k.SandiPengawas = h
+	}
+	return err
 }
 
 // SandiDiatur: pengawas sudah membuat sandi.
 func (k *Konfig) SandiDiatur() bool { return k.SandiPengawas != "" }
 
-// CekSandi membandingkan sandi dengan hash tersimpan (waktu konstan).
-func (k *Konfig) CekSandi(sandi string) bool {
-	bagian := strings.Split(k.SandiPengawas, "$")
+// CekSandi membandingkan sandi dengan hash sandi pengawas.
+func (k *Konfig) CekSandi(sandi string) bool { return CocokHash(k.SandiPengawas, sandi) }
+
+// DaruratBawaan: sandi darurat belum diganti dari "lamtim".
+func (k *Konfig) DaruratBawaan() bool { return k.SandiDarurat == "" }
+
+// CekDarurat membandingkan sandi dengan sandi darurat.
+func (k *Konfig) CekDarurat(sandi string) bool {
+	if k.SandiDarurat == "" {
+		return subtle.ConstantTimeCompare([]byte(sandi), []byte(SandiDaruratBawaan)) == 1
+	}
+	return CocokHash(k.SandiDarurat, sandi)
+}
+
+// SumberKeluar menjelaskan sandi yang dipakai untuk keluar ujian di server
+// dengan kodeServer (hash bcrypt dari lamtim CBT, "" = tidak ada).
+func (k *Konfig) SumberKeluar(kodeServer string) string {
+	switch {
+	case kodeServer != "":
+		return "server"
+	case k.SandiKeluar != "":
+		return "lokal"
+	default:
+		return "pengawas"
+	}
+}
+
+// CekKeluar: sandi untuk keluar ujian & membuka layar terkunci. Kode keluar
+// server lamtim CBT bila ada; selain itu sandi keluar exambro (atau sandi
+// pengawas bila belum dibuat). Sandi darurat selalu diterima.
+func (k *Konfig) CekKeluar(sandi, kodeServer string) bool {
+	sandi = strings.TrimSpace(sandi)
+	if sandi == "" {
+		return false
+	}
+	var cocok bool
+	switch k.SumberKeluar(kodeServer) {
+	case "server":
+		cocok = bcrypt.CompareHashAndPassword([]byte(kodeServer), []byte(sandi)) == nil
+	case "lokal":
+		cocok = CocokHash(k.SandiKeluar, sandi)
+	default:
+		cocok = k.CekSandi(sandi)
+	}
+	return cocok || k.CekDarurat(sandi)
+}
+
+// KodeServer hash kode keluar lamtim untuk host server ujian ("" = tidak ada).
+func (k *Konfig) KodeServer(host string) string {
+	return k.KodeKeluarServer[strings.ToLower(host)]
+}
+
+// CocokHash membandingkan sandi dengan hash PBKDF2 (waktu konstan).
+func CocokHash(hash, sandi string) bool {
+	bagian := strings.Split(hash, "$")
 	if len(bagian) != 4 || bagian[0] != "pbkdf2-sha256" {
 		return false
 	}
@@ -409,5 +502,29 @@ func (k *Konfig) Salin() *Konfig {
 	b.Server = append([]Server(nil), k.Server...)
 	b.DomainTambahan = append([]string(nil), k.DomainTambahan...)
 	b.AplikasiTerlarang = append([]string(nil), k.AplikasiTerlarang...)
+	if k.KodeKeluarServer != nil {
+		b.KodeKeluarServer = make(map[string]string, len(k.KodeKeluarServer))
+		for h, v := range k.KodeKeluarServer {
+			b.KodeKeluarServer[h] = v
+		}
+	}
 	return &b
 }
+
+// ---- logo & kode server ------------------------------------------------------
+
+// BatasLogo ukuran maksimal data URI logo (halaman mengecilkan ke 256 piksel).
+const BatasLogo = 400_000
+
+var (
+	polaLogo   = regexp.MustCompile(`^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$`)
+	polaBcrypt = regexp.MustCompile(`^\$2[aby]\$\d\d\$[./A-Za-z0-9]{53}$`)
+)
+
+// LogoSah: kosong, atau data URI gambar PNG/JPEG/WebP yang tidak terlalu besar.
+func LogoSah(s string) bool {
+	return s == "" || (len(s) <= BatasLogo && polaLogo.MatchString(s))
+}
+
+// HashBcryptSah: format hash bcrypt Laravel/PHP ($2y$) maupun Go ($2a$).
+func HashBcryptSah(s string) bool { return polaBcrypt.MatchString(s) }
