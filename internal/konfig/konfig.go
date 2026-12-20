@@ -107,6 +107,10 @@ type Konfig struct {
 	// SuaraKeluar: bunyi saat aplikasi ditutup, VolumeKeluar 1–100.
 	SuaraKeluar  bool `json:"suara_keluar"`
 	VolumeKeluar int  `json:"volume_keluar"`
+	// PerangkatDariServer: host server CBT Ujian Online yang mengatur izin
+	// perangkat & suara di atas (admin web: Aplikasi Android → Exambro PC).
+	// Kosong = diatur manual di Pengaturan. Lihat TerapkanPerangkat.
+	PerangkatDariServer string `json:"perangkat_dari_server,omitempty"`
 	// WajibWebcam: pengawasan webcam — perangkat wajib punya webcam yang
 	// berfungsi, pratinjau kamera tampil selama ujian, dan kamera yang
 	// dicabut/diblokir dicatat sebagai pelanggaran. Mengaktifkan IzinkanKamera.
@@ -358,20 +362,7 @@ func (k *Konfig) rapikan() {
 		k.IzinkanKamera = true
 	}
 	k.BateraiMin = max(0, min(90, k.BateraiMin))
-	if !slices.Contains(DaftarModeWiFi, k.ModeWiFi) {
-		k.ModeWiFi = DaftarModeWiFi[0]
-	}
-	var ssid []string
-	for _, s := range k.WiFiDiizinkan {
-		if s = strings.TrimSpace(s); s != "" && len(s) <= 32 && !slices.Contains(ssid, s) && len(ssid) < 20 {
-			ssid = append(ssid, s)
-		}
-	}
-	k.WiFiDiizinkan = ssid
-	if k.WiFiDiizinkan == nil {
-		k.WiFiDiizinkan = []string{}
-	}
-	k.VolumeKeluar = max(1, min(100, k.VolumeKeluar))
+	k.rapikanPerangkat()
 	if !slices.Contains(DaftarTema, k.Tema) {
 		k.Tema = TemaBawaan
 	}
@@ -581,6 +572,7 @@ func (k *Konfig) Salin() *Konfig {
 	b.Server = append([]Server(nil), k.Server...)
 	b.DomainTambahan = append([]string(nil), k.DomainTambahan...)
 	b.AplikasiTerlarang = append([]string(nil), k.AplikasiTerlarang...)
+	b.WiFiDiizinkan = append([]string{}, k.WiFiDiizinkan...)
 	if k.KodeKeluarServer != nil {
 		b.KodeKeluarServer = make(map[string]string, len(k.KodeKeluarServer))
 		for h, v := range k.KodeKeluarServer {

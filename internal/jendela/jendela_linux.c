@@ -282,6 +282,13 @@ void ex_kunci(int aktif, int izinkan_ss) {
     }
 }
 
+void ex_mikrofon(int izin) {
+    izin_mikrofon = izin;
+    if (!wv) return;
+    WebKitSettings *st = webkit_web_view_get_settings(wv);
+    webkit_settings_set_enable_media_stream(st, (izin_kamera || izin_mikrofon) ? TRUE : FALSE);
+}
+
 void ex_devtools(int aktif) {
     if (!wv) return;
     WebKitSettings *st = webkit_web_view_get_settings(wv);

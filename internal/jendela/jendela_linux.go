@@ -133,6 +133,9 @@ func (j *Jendela) BersihkanClipboard() { C.ex_bersihkan_clipboard() }
 // tangkapan layar; PrintScreen tetap diblokir selama ujian terkunci.
 func (j *Jendela) AturAntiTangkap(aktif bool) {}
 
+// AturMikrofon mengizinkan/menolak mikrofon untuk permintaan berikutnya (thread UI).
+func (j *Jendela) AturMikrofon(izin bool) { C.ex_mikrofon(cbool(izin)) }
+
 // AturDevTools menyalakan/mematikan alat pengembang (thread UI).
 func (j *Jendela) AturDevTools(aktif bool) { C.ex_devtools(cbool(aktif)) }
 

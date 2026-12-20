@@ -16,6 +16,7 @@ void ex_fokus(void);
 int  ex_jumlah_monitor(void);
 void ex_bersihkan_clipboard(void);
 void ex_devtools(int aktif);
+void ex_mikrofon(int izin);
 char *ex_versi_webkit(void);
 
 #endif

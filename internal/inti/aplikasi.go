@@ -91,6 +91,9 @@ type Aplikasi struct {
 	// kodeTertunda: hasil tombol "Cek" server lamtim (host → hash kode
 	// keluar, "" = tanpa kode), disimpan bersama pengaturan.
 	kodeTertunda map[string]string
+	// perangkatTertunda: izin perangkat dari tombol "Cek" (host → setelan
+	// server), diterapkan saat pengaturan disimpan.
+	perangkatTertunda map[string]*konfig.PerangkatServer
 	// hostUjian: host server ujian yang sedang dibuka (kode keluar lamtim).
 	hostUjian string
 	// logo data URI untuk /logo; pantau = daftar aplikasi terlarang yang
@@ -176,7 +179,7 @@ func Jalankan() int {
 		log.Printf("mesin peramban versi tetap dari %s (%s)", folderMesin, versiMesin)
 	}
 
-	a := &Aplikasi{folderLog: folderLog, versiMesin: versiMesin, namaOS: sistem.NamaOS(), mesinTetap: folderMesin != "", kodeTertunda: map[string]string{}}
+	a := &Aplikasi{folderLog: folderLog, versiMesin: versiMesin, namaOS: sistem.NamaOS(), mesinTetap: folderMesin != "", kodeTertunda: map[string]string{}, perangkatTertunda: map[string]*konfig.PerangkatServer{}}
 	for _, arg := range os.Args[1:] {
 		if v, ok := strings.CutPrefix(arg, "--mulai="); ok {
 			a.mulaiOtomatis = v
@@ -863,9 +866,20 @@ func mesinLabel(tetap bool, v string) string {
 func (a *Aplikasi) kirimPemeriksaan() {
 	k, uji := a.k.Salin(), a.infoUji()
 	go func() {
+		// Izin perangkat yang diatur admin di server CBT Ujian Online (server
+		// pertama di daftar) berlaku sejak pemeriksaan ini.
+		var host string
+		var info *infoLamtim
+		if len(k.Server) > 0 {
+			host = konfig.HostDari(k.Server[0].URL)
+			if info = uji.klien.deteksiLamtim(k.Server[0].URL, false); info != nil {
+				k.TerapkanPerangkat(host, info.perangkat)
+			}
+		}
 		h := hitungPemeriksaan(k, uji)
 		a.j.Kirim(func() {
 			if !a.modeUjian {
+				a.terapkanInfoServer(host, info)
 				a.kirim(h)
 			}
 		})
@@ -876,22 +890,27 @@ func (a *Aplikasi) kirimPemeriksaan() {
 
 // mulaiUjian: alamat tanpa http:// atau https:// dideteksi dulu di latar
 // belakang (coba HTTPS, lalu HTTP).
+// Kode keluar & izin perangkat terbaru diambil dari server CBT Ujian Online
+// lebih dulu, supaya perubahan admin langsung berlaku di ujian ini.
 func (a *Aplikasi) mulaiUjian(raw string) {
 	if a.modeUjian {
 		return
 	}
-	if tanpaSkema(raw) {
-		kl := a.klien()
-		go func() {
-			u := kl.tentukanURL(raw)
-			a.j.Kirim(func() { a.mulaiDengan(raw, u) })
-		}()
-		return
-	}
-	a.mulaiDengan(raw, konfig.NormalisasiURL(raw))
+	kl := a.klien()
+	go func() {
+		u := konfig.NormalisasiURL(raw)
+		if tanpaSkema(raw) {
+			u = kl.tentukanURL(raw)
+		}
+		var info *infoLamtim
+		if u != "" {
+			info = kl.deteksiLamtim(u, false)
+		}
+		a.j.Kirim(func() { a.mulaiDengan(raw, u, info) })
+	}()
 }
 
-func (a *Aplikasi) mulaiDengan(raw, u string) {
+func (a *Aplikasi) mulaiDengan(raw, u string, info *infoLamtim) {
 	gagal := func(p string, cek *hasilCek) {
 		a.kirim(map[string]any{"jenis": "mulai_gagal", "pesan": p, "cek": cek})
 	}
@@ -911,6 +930,7 @@ func (a *Aplikasi) mulaiDengan(raw, u string) {
 		gagal("Pasang pembaruan wajib terlebih dahulu.", nil)
 		return
 	}
+	a.terapkanInfoServer(konfig.HostDari(u), info)
 	k := a.k.Salin()
 	if k.TutupAplikasiTerlarang && !k.ModePengembang {
 		if _, g := sistem.TutupTerlarang(k.DaftarTerlarang()); len(g) > 0 {
@@ -957,7 +977,6 @@ func (a *Aplikasi) mulaiDengan(raw, u string) {
 	a.j.Bisukan(!k.IzinkanSuara)
 	a.urlUjian, a.urlTerakhir = u, u
 	a.hostUjian = konfig.HostDari(u)
-	a.perbaruiKodeKeluar(u)
 	a.hostLain = ""
 	if !dariDaftar {
 		a.hostLain = konfig.HostDari(u)
@@ -1208,7 +1227,7 @@ func (a *Aplikasi) bukaPengaturan(sandi string) {
 		}
 	}
 	a.imporK = nil
-	a.kodeTertunda = map[string]string{}
+	a.kodeTertunda, a.perangkatTertunda = map[string]string{}, map[string]*konfig.PerangkatServer{}
 	salin := tanpaRahasia(a.k)
 	a.kirim(map[string]any{
 		"jenis": "pengaturan", "ok": true, "konfig": salin, "sandi_diatur": a.k.SandiDiatur(),
@@ -1229,6 +1248,13 @@ func (a *Aplikasi) bangunKonfig(raw json.RawMessage) (*konfig.Konfig, string) {
 	}
 	baru.SandiPengawas, baru.SandiKeluar, baru.SandiDarurat, baru.Segel = a.k.SandiPengawas, a.k.SandiKeluar, a.k.SandiDarurat, ""
 	baru.KodeKeluarServer = a.k.Salin().KodeKeluarServer
+	// Izin perangkat yang diatur server tidak bisa diubah dari formulir; bila
+	// server itu dihapus dari daftar, pengawas kembali mengatur manual.
+	baru.PerangkatDariServer = ""
+	if h := a.k.PerangkatDariServer; h != "" && slices.ContainsFunc(baru.Server, func(s konfig.Server) bool { return konfig.HostDari(s.URL) == h }) {
+		baru.PerangkatDariServer = h
+		baru.SalinPerangkat(a.k)
+	}
 	if !konfig.LogoSah(baru.Logo) {
 		return nil, "Logo sekolah tidak sah atau terlalu besar. Unggah ulang gambar PNG/JPG."
 	}
@@ -1324,6 +1350,11 @@ func (a *Aplikasi) simpanPengaturanLanjut(m pesanMasuk) {
 			baru.KodeKeluarServer[h] = v
 		}
 	}
+	for h, p := range a.perangkatTertunda {
+		if slices.ContainsFunc(baru.Server, func(s konfig.Server) bool { return konfig.HostDari(s.URL) == h }) {
+			baru.TerapkanPerangkat(h, p)
+		}
+	}
 	switch {
 	case m.HapusSandiKeluar:
 		baru.SandiKeluar = ""
@@ -1360,12 +1391,15 @@ func (a *Aplikasi) simpanPengaturanLanjut(m pesanMasuk) {
 		return
 	}
 	a.k, a.statusK, a.galatK = baru, konfig.StatusOK, ""
-	a.imporK, a.kodeTertunda = nil, map[string]string{}
+	a.imporK, a.kodeTertunda, a.perangkatTertunda = nil, map[string]string{}, map[string]*konfig.PerangkatServer{}
 	a.terapkanBeranda(baru)
 	if baru.ModePengembang != lama.ModePengembang {
 		a.j.AturDevTools(baru.ModePengembang)
 	}
 	a.j.AturAntiTangkap(!baru.IzinkanScreenshot && !baru.ModePengembang)
+	if baru.IzinkanMikrofon != lama.IzinkanMikrofon {
+		a.j.AturMikrofon(baru.IzinkanMikrofon)
+	}
 	log.Printf("pengaturan disimpan")
 
 	var ulang []string
@@ -1375,6 +1409,9 @@ func (a *Aplikasi) simpanPengaturanLanjut(m pesanMasuk) {
 	if baru.IzinkanZoom != lama.IzinkanZoom || baru.IzinkanKamera != lama.IzinkanKamera ||
 		(baru.IzinkanKamera && !slices.Equal(asalHTTP(baru.Server), asalHTTP(lama.Server))) {
 		ulang = append(ulang, "zoom/kamera")
+	}
+	if baru.IzinkanMikrofon && !lama.IzinkanMikrofon && !lama.IzinkanKamera && len(asalHTTP(baru.Server)) > 0 {
+		ulang = append(ulang, "mikrofon untuk server http://")
 	}
 	if baru.AbaikanSertifikat != lama.AbaikanSertifikat {
 		ulang = append(ulang, "sertifikat HTTPS")

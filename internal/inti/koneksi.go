@@ -140,7 +140,11 @@ type infoLamtim struct {
 	Proteksi     bool   `json:"proteksi"` // "Proteksi Exambro" aktif di server
 	Diterima     bool   `json:"diterima"` // User-Agent aplikasi ini diterima server
 	KodeKeluar   bool   `json:"kode_keluar"`
-	kodeHash     string
+	// Perangkat: izin perangkat & suara yang diatur admin (nil = server
+	// tidak mengatur, pengawas mengatur manual).
+	Perangkat *konfig.PerangkatServer `json:"perangkat,omitempty"`
+	kodeHash  string
+	perangkat *konfig.PerangkatServer // selalu ada (Atur=false bila tidak diatur)
 }
 
 var polaLogoLamtim = regexp.MustCompile(`^logo-[a-f0-9]{12}\.(png|jpe?g|webp)$`)
@@ -177,8 +181,9 @@ func dasarURL(u string) string {
 	return p.Scheme + "://" + p.Host
 }
 
-// deteksiLamtim mengembalikan nil bila u bukan server lamtim CBT.
-func (k klienServer) deteksiLamtim(u string) *infoLamtim {
+// deteksiLamtim mengembalikan nil bila u bukan server lamtim CBT (atau tidak
+// terjangkau). Logo hanya diunduh bila denganLogo (tombol Cek di Pengaturan).
+func (k klienServer) deteksiLamtim(u string, denganLogo bool) *infoLamtim {
 	dasar := dasarURL(u)
 	if dasar == "" {
 		return nil
@@ -207,6 +212,7 @@ func (k klienServer) deteksiLamtim(u string) *infoLamtim {
 				Logo         string `json:"logo"`
 				BateraiMin   *int   `json:"baterai_min"`
 				Warna        string `json:"warna"`
+				konfig.PerangkatServer
 			} `json:"setelan"`
 		} `json:"apk"`
 	}
@@ -223,7 +229,13 @@ func (k klienServer) deteksiLamtim(u string) *infoLamtim {
 	if h := r.Apk.KodeKeluarHash; h != nil && konfig.HashBcryptSah(*h) {
 		info.kodeHash, info.KodeKeluar = *h, true
 	}
+	info.perangkat = &konfig.PerangkatServer{}
 	if s := r.Apk.Setelan; s != nil {
+		p := s.PerangkatServer
+		info.perangkat = &p
+		if p.Atur {
+			info.Perangkat = &p
+		}
 		info.NamaAplikasi = strings.TrimSpace(s.NamaAplikasi)
 		if v := strings.TrimSpace(s.NamaSekolah); v != "" {
 			info.NamaSekolah = v
@@ -234,7 +246,7 @@ func (k klienServer) deteksiLamtim(u string) *infoLamtim {
 		if w := strings.TrimSpace(s.Warna); konfig.WarnaSah(w) {
 			info.Warna = strings.ToUpper(w)
 		}
-		if u := alamatLogoLamtim(dasar, s.Logo); u != "" {
+		if u := alamatLogoLamtim(dasar, s.Logo); u != "" && denganLogo {
 			info.Logo = k.unduhLogo(u)
 		}
 	}
@@ -274,7 +286,7 @@ func (a *Aplikasi) cekServerAtur(raw string, id int) {
 		ok, pesan := kl.cek(u)
 		var info *infoLamtim
 		if ok {
-			info = kl.deteksiLamtim(u)
+			info = kl.deteksiLamtim(u, true)
 		}
 		a.j.Kirim(func() {
 			if a.modeUjian {
@@ -282,41 +294,45 @@ func (a *Aplikasi) cekServerAtur(raw string, id int) {
 			}
 			if info != nil {
 				a.kodeTertunda[konfig.HostDari(info.URLUjian)] = info.kodeHash
+				a.perangkatTertunda[konfig.HostDari(info.URLUjian)] = info.perangkat
 			}
 			a.kirim(map[string]any{"jenis": "cek_server", "id": id, "url": u, "ok": ok, "pesan": pesan, "lamtim": info})
 		})
 	}()
 }
 
-// perbaruiKodeKeluar mengambil kode keluar terbaru dari server lamtim saat
-// ujian dimulai (admin bisa menggantinya kapan saja). Gagal = pakai simpanan.
-func (a *Aplikasi) perbaruiKodeKeluar(u string) {
-	kl := a.klien()
-	host := konfig.HostDari(u)
-	go func() {
-		info := kl.deteksiLamtim(u)
-		if info == nil {
-			return
+// terapkanInfoServer menyimpan kode keluar & izin perangkat terbaru dari
+// server CBT Ujian Online host (admin bisa menggantinya kapan saja). Dipanggil
+// saat pemeriksaan perangkat dan sebelum ujian dimulai. info nil (server tidak
+// terjangkau / bukan CBT Ujian Online) = pakai simpanan.
+func (a *Aplikasi) terapkanInfoServer(host string, info *infoLamtim) {
+	if info == nil || host == "" || a.modeUjian {
+		return
+	}
+	baru := a.k.Salin()
+	berubah := baru.TerapkanPerangkat(host, info.perangkat)
+	if baru.KodeServer(host) != info.kodeHash {
+		if baru.KodeKeluarServer == nil {
+			baru.KodeKeluarServer = map[string]string{}
 		}
-		a.j.Kirim(func() {
-			if a.k.KodeServer(host) == info.kodeHash {
-				return
-			}
-			baru := a.k.Salin()
-			if baru.KodeKeluarServer == nil {
-				baru.KodeKeluarServer = map[string]string{}
-			}
-			if info.kodeHash == "" {
-				delete(baru.KodeKeluarServer, host)
-			} else {
-				baru.KodeKeluarServer[host] = info.kodeHash
-			}
-			if err := konfig.Simpan(baru); err != nil {
-				log.Printf("simpan kode keluar: %v", err)
-				return
-			}
-			a.k = baru
-			log.Printf("kode keluar dari server %s diperbarui (ada=%v)", host, info.kodeHash != "")
-		})
-	}()
+		if info.kodeHash == "" {
+			delete(baru.KodeKeluarServer, host)
+		} else {
+			baru.KodeKeluarServer[host] = info.kodeHash
+		}
+		berubah = true
+	}
+	if !berubah {
+		return
+	}
+	if err := konfig.Simpan(baru); err != nil {
+		log.Printf("simpan setelan dari server %s: %v", host, err)
+		return
+	}
+	lama := a.k
+	a.k = baru
+	if baru.IzinkanMikrofon != lama.IzinkanMikrofon {
+		a.j.AturMikrofon(baru.IzinkanMikrofon)
+	}
+	log.Printf("setelan dari server %s diperbarui (kode keluar=%v, perangkat diatur server=%v)", host, info.kodeHash != "", baru.PerangkatDariServer == host)
 }

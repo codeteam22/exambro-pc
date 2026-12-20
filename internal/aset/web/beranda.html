@@ -338,6 +338,9 @@
   .pemberitahuan{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:10px;border:1px solid var(--info-g);background:var(--info-l);color:var(--info-t);font-size:13.5px;line-height:1.55;margin-bottom:16px}
   .pemberitahuan.sukses{border-color:var(--lulus-g);background:var(--lulus-l);color:var(--lulus-t)}
   .pemberitahuan.bahaya{border-color:var(--gagal-g);background:var(--gagal-l);color:var(--gagal-t)}
+  .fs-polos{border:0;margin:0;padding:0;min-width:0}
+  .fs-polos:disabled{opacity:.6}
+  .fs-polos:disabled .saklar,.fs-polos:disabled .kartu-pilih{cursor:not-allowed}
   .pemberitahuan label{display:flex;align-items:center;gap:8px;margin-top:8px;font-weight:600}
   .toast{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:80;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
   .toast div{background:var(--dinas);color:var(--utama-teks);padding:12px 20px;border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.25);max-width:min(640px,90vw);line-height:1.5;border-left:4px solid var(--emas);animation:masuk .2s ease-out}
@@ -679,10 +682,12 @@
       <section class="bagian" data-bagian="perangkat">
         <h3>Perangkat &amp; suara</h3>
         <p class="ket">Izin perangkat komputer selama ujian. Bluetooth dan WiFi diperiksa sebelum ujian dimulai dan dipantau selama ujian.</p>
+        <div class="pemberitahuan sembunyi" id="infoPerangkatServer" role="status"></div>
+        <fieldset class="fs-polos" id="fsPerangkat">
         <div class="kotak">
           <h4>Suara dan mikrofon</h4>
           <label class="saklar"><div><b>Izinkan suara halaman ujian</b><small><b class="nyala">Nyala:</b> audio dan video soal (misalnya listening) terdengar. <b class="mati">Mati:</b> halaman ujian dibisukan selama ujian.</small></div><input type="checkbox" data-b="izinkan_suara"><span class="rel"></span></label>
-          <label class="saklar"><div><b>Izinkan mikrofon</b><small>Web ujian boleh memakai mikrofon, misalnya untuk soal lisan. Berlaku setelah aplikasi dibuka ulang.</small></div><input type="checkbox" data-b="izinkan_mikrofon"><span class="rel"></span></label>
+          <label class="saklar"><div><b>Izinkan mikrofon</b><small>Web ujian boleh memakai mikrofon, misalnya untuk soal lisan.</small></div><input type="checkbox" data-b="izinkan_mikrofon"><span class="rel"></span></label>
         </div>
         <div class="kotak">
           <h4>Bluetooth</h4>
@@ -703,6 +708,7 @@
           <div class="baris"><div class="lbl"><b>Volume bunyi</b><small>Uji dulu supaya terdengar jelas di ruang ujian.</small></div>
             <div class="volume"><input type="range" id="fVolume" min="1" max="100" step="1" aria-label="Volume bunyi keluar"><output id="oVolume">70%</output><button type="button" class="b-kedua b-kecil" id="bUjiBunyi">Uji bunyi</button></div></div>
         </div>
+        </fieldset>
       </section>
 
       <section class="bagian" data-bagian="webcam">
@@ -1218,6 +1224,25 @@
   };
   const aturNilai = (kunci, v) => { const el = $(`[data-k="${kunci}"]`); if (el && v) el.value = v; };
   // Server CBT Ujian Online terdeteksi → setelan langsung diisi dari server.
+  // Izin perangkat & suara yang diatur admin di server CBT Ujian Online
+  // (web admin: Ujian → Aplikasi Android → Exambro PC): formulir dikunci.
+  const gambarPerangkatServer = (s) => {
+    const el = $('#infoPerangkatServer');
+    $('#fsPerangkat').disabled = !!s;
+    el.classList.toggle('sembunyi', !s);
+    if (!s) { el.innerHTML = ''; return; }
+    el.innerHTML = s.tertunda
+      ? `<div>Izin perangkat &amp; suara diambil dari server CBT Ujian Online <b>${esc(s.host)}</b> dan berlaku setelah <b>Simpan pengaturan</b>. Selanjutnya diperbarui otomatis dari server.</div>`
+      : `<div>Diatur dari server CBT Ujian Online <b>${esc(s.host)}</b> dan diperbarui otomatis sebelum ujian. Ubah di web admin: <b>Ujian → Aplikasi Android → Exambro PC</b>. Untuk mengatur manual di sini, matikan <i>Atur dari server</i> di sana.</div>`;
+  };
+  const isiPerangkatServer = (p) => {
+    const b = { pc_izinkan_suara: 'izinkan_suara', pc_izinkan_mikrofon: 'izinkan_mikrofon', pc_izinkan_bluetooth: 'izinkan_bluetooth', pc_suara_keluar: 'suara_keluar' };
+    Object.entries(b).forEach(([dari, ke]) => { if (p[dari] != null) $(`[data-b="${ke}"]`).checked = !!p[dari]; });
+    if (p.pc_mode_wifi) $$('input[name=wifi]').forEach((r) => r.checked = r.value === p.pc_mode_wifi);
+    $('[data-l="wifi_diizinkan"]').value = (p.pc_wifi_diizinkan || []).join('\n');
+    if (p.pc_volume_keluar) { $('#fVolume').value = p.pc_volume_keluar; gambarVolume(); }
+  };
+
   const terimaCekServer = async (o) => {
     const d = $$('.server-baris').find((x) => x.dataset.cek === String(o.id));
     if (!d) return;
@@ -1240,6 +1265,15 @@
     if (L.pengumuman) { aturNilai('pengumuman', L.pengumuman); diambil.push('pengumuman'); }
     if (L.baterai_min != null) { $('#fBaterai').value = L.baterai_min; diambil.push(`baterai minimum ${L.baterai_min}%`); }
     if (L.warna) { $('#fWarnaUtama').value = L.warna; pratinjau(); diambil.push('warna utama (tema Warna Sekolah)'); }
+    const hostL = (() => { try { return new URL(L.url_ujian).hostname.toLowerCase(); } catch (e) { return ''; } })();
+    if (L.perangkat) {
+      isiPerangkatServer(L.perangkat);
+      gambarPerangkatServer({ host: hostL, tertunda: true });
+      diambil.push('izin perangkat & suara');
+    } else if (konfigAwal && konfigAwal.perangkat_dari_server === hostL) {
+      gambarPerangkatServer(null);
+      diambil.push('izin perangkat & suara kembali diatur manual');
+    }
     if (L.logo) {
       try { logoData = await kecilkanLogo(L.logo); gambarLogo(); diambil.push('logo'); } catch (e) { /* logo rusak: lewati */ }
     }
@@ -1354,6 +1388,7 @@
     tandaiContoh();
     $$('input[name=wifi]').forEach((r) => r.checked = r.value === (k.mode_wifi || 'bebas'));
     $('#fVolume').value = k.volume_keluar || 70; gambarVolume();
+    gambarPerangkatServer(k.perangkat_dari_server ? { host: k.perangkat_dari_server } : null);
     const mode = k.wajib_webcam ? 'wajib' : (k.izinkan_kamera ? 'izinkan' : 'mati');
     $$('input[name=kamera]').forEach((r) => r.checked = r.value === mode);
     $('#daftarServer').innerHTML = '';

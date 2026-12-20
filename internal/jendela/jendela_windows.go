@@ -338,6 +338,21 @@ func (j *Jendela) AturAntiTangkap(aktif bool) {
 	}
 }
 
+// AturMikrofon mengizinkan/menolak mikrofon untuk permintaan berikutnya
+// (thread UI). Server http:// baru bisa memakai mikrofon setelah aplikasi
+// dibuka ulang bila sebelumnya kamera & mikrofon sama-sama ditolak.
+func (j *Jendela) AturMikrofon(izin bool) {
+	j.opsi.IzinkanMikrofon = izin
+	if j.cr == nil {
+		return
+	}
+	s := edge.CoreWebView2PermissionStateDeny
+	if izin {
+		s = edge.CoreWebView2PermissionStateAllow
+	}
+	j.cr.SetPermission(edge.CoreWebView2PermissionKindMicrophone, s)
+}
+
 // AturDevTools menyalakan/mematikan alat pengembang tanpa membuka ulang
 // aplikasi (thread UI).
 func (j *Jendela) AturDevTools(aktif bool) {
