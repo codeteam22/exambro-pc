@@ -5,7 +5,7 @@
 <title>Tidak dapat terhubung</title>
 <style>
   :root{--mono:"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace}
-  :root,[data-tema="dinas"]{color-scheme:light;--dinas:#0F2B4C;--dinas-2:#173C68;--utama-teks:#fff;--emas:#C9972B;--kertas:#F2F4F7;--putih:#fff;--tinta:#15212F;--redup:#5B6B7D;--garis:#D9E0E8;--gagal:#B3261E;--gagal-l:#FBE6E4;
+  :root,[data-tema="dinas"],[data-tema="kustom"]{color-scheme:light;--dinas:#0F2B4C;--dinas-2:#173C68;--utama-teks:#fff;--emas:#C9972B;--kertas:#F2F4F7;--putih:#fff;--tinta:#15212F;--redup:#5B6B7D;--garis:#D9E0E8;--gagal:#B3261E;--gagal-l:#FBE6E4;
     --pita:#0F2B4C;--papan:"Bahnschrift","DIN Alternate","Roboto Condensed","DejaVu Sans Condensed","Segoe UI",sans-serif}
   [data-tema="zamrud"]{color-scheme:dark;--dinas:#CDB173;--dinas-2:#DDC690;--utama-teks:#0E1C17;--emas:#CDB173;--kertas:#0B1512;--putih:#12201B;--tinta:#ECE5D3;--redup:#A9B5AC;--garis:#24382F;--gagal:#EE7D72;--gagal-l:#331A19;
     --pita:#06100D;--papan:"Constantia","Sitka Heading","Georgia","DejaVu Serif",serif}
@@ -26,6 +26,7 @@
   button:focus-visible{outline:2.5px solid var(--emas);outline-offset:2px}
   .hitung{margin-top:12px;color:var(--redup);font-size:13px;font-variant-numeric:tabular-nums}
 </style>
+<link rel="stylesheet" href="/gaya.css">
 </head>
 <body>
 <div class="pita"></div>
@@ -40,7 +41,7 @@
 <script>
 (() => {
   const q = new URLSearchParams(location.search);
-  if (/^(dinas|zamrud|marun)$/.test(q.get('t') || '')) document.body.dataset.tema = q.get('t');
+  if (/^(dinas|zamrud|marun|kustom)$/.test(q.get('t') || '')) document.body.dataset.tema = q.get('t');
   const kode = Number(q.get('k') || 0);
   const pesan = {
     '-1': ['Halaman berhenti bekerja', 'Mesin peramban mengalami gangguan. Tekan Coba lagi untuk memuat ulang.'],

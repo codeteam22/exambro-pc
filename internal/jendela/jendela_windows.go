@@ -148,9 +148,10 @@ func (j *Jendela) pasangPeramban() error {
 		if !j.siap && galatFatal == nil {
 			galatFatal = err
 		}
-		// go-webview2 memanggil os.Exit(1) setelah callback ini untuk galat
-		// APA PUN (misal MoveFocus "The parameter is incorrect" setelah dialog
-		// pilih berkas ditutup). Di dalam j.aman, batalkan lewat panic.
+		// go-webview2 asli memanggil os.Exit(1) setelah callback ini untuk
+		// galat APA PUN; salinan tertambal (third_party/go-webview2) hanya
+		// melakukannya sebelum WebView2 siap. Di dalam j.aman, sisa fungsi
+		// tetap dibatalkan lewat panic.
 		if j.dlmAman > 0 {
 			panic(galatPeramban{err})
 		}

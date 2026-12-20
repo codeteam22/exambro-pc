@@ -99,3 +99,17 @@ func TestNormalisasiURL(t *testing.T) {
 		}
 	}
 }
+
+func TestRapikanTampilan(t *testing.T) {
+	k := Bawaan()
+	k.Tema, k.Pola, k.WarnaUtama, k.WarnaAksen = "kustom", "kawung", "#0f6e73", "#F2C94C"
+	k.rapikan()
+	if k.Tema != "kustom" || k.Pola != "kawung" || k.WarnaUtama != "#0f6e73" || k.WarnaAksen != "#F2C94C" {
+		t.Fatalf("nilai sah berubah: %+v", []string{k.Tema, k.Pola, k.WarnaUtama, k.WarnaAksen})
+	}
+	k.Tema, k.Pola, k.WarnaUtama, k.WarnaAksen = "neon", "x", "red", "#12345"
+	k.rapikan()
+	if k.Tema != TemaBawaan || k.Pola != PolaBawaan || k.WarnaUtama != WarnaUtamaBawaan || k.WarnaAksen != WarnaAksenBawaan {
+		t.Fatalf("nilai tidak sah tidak dikembalikan ke bawaan: %+v", []string{k.Tema, k.Pola, k.WarnaUtama, k.WarnaAksen})
+	}
+}

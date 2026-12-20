@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -94,6 +95,7 @@ type Aplikasi struct {
 	// logo data URI untuk /logo; pantau = daftar aplikasi terlarang yang
 	// dipantau di beranda (nil = tidak dipantau, misal mode pengembang).
 	logo           atomic.Pointer[string]
+	gaya           atomic.Pointer[string] // /gaya.css tema kustom
 	pantau         atomic.Pointer[[]string]
 	terlarangLapor string
 
@@ -195,6 +197,7 @@ func Jalankan() int {
 	a.basis = "http://" + ln.Addr().String()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/logo", a.layaniLogo)
+	mux.HandleFunc("/gaya.css", a.layaniGaya)
 	mux.Handle("/", aset.Penangan())
 	go func() { _ = (&http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}).Serve(ln) }()
 
@@ -507,6 +510,10 @@ func (a *Aplikasi) kirimKeadaan() {
 		"jenis":           "keadaan",
 		"aplikasi":        k.NamaAplikasi,
 		"tema":            k.Tema,
+		"pola":            k.Pola,
+		"warna_utama":     k.WarnaUtama,
+		"warna_aksen":     k.WarnaAksen,
+		"latar_gelap":     k.LatarGelap,
 		"sekolah":         k.NamaSekolah,
 		"nama_ujian":      k.NamaUjian,
 		"logo":            alamatLogo(k.Logo),
@@ -541,7 +548,16 @@ func (a *Aplikasi) kirimStatus() {
 		"maks":        a.k.MaksPelanggaran,
 		"webcam":      a.modeUjian && a.k.WajibWebcam,
 		"tema":        a.k.Tema,
+		"gaya":        a.gayaBilah(),
 	})
+}
+
+// gayaBilah token warna bilah ujian bila tema kustom.
+func (a *Aplikasi) gayaBilah() map[string]string {
+	if a.k.Tema != "kustom" {
+		return nil
+	}
+	return aset.TokenBilah(a.k.WarnaUtama, a.k.WarnaAksen, a.k.LatarGelap)
 }
 
 func namaKomputer() string {
@@ -1497,10 +1513,28 @@ func (a *Aplikasi) layaniLogo(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
-// terapkanBeranda memperbarui logo & daftar pantau aplikasi terlarang.
+// layaniGaya CSS tema kustom. Parameter u/a/g (warna utama, aksen, gelap)
+// untuk pratinjau di pengaturan sebelum disimpan.
+func (a *Aplikasi) layaniGaya(w http.ResponseWriter, r *http.Request) {
+	css := ""
+	if p := a.gaya.Load(); p != nil {
+		css = *p
+	}
+	if q := r.URL.Query(); q.Has("u") {
+		css = aset.CSSKustom(q.Get("u"), q.Get("a"), q.Get("g") == "1")
+	}
+	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = io.WriteString(w, css)
+}
+
+// terapkanBeranda memperbarui logo, gaya tema kustom & daftar pantau
+// aplikasi terlarang.
 func (a *Aplikasi) terapkanBeranda(k *konfig.Konfig) {
 	logo := k.Logo
 	a.logo.Store(&logo)
+	gaya := aset.CSSKustom(k.WarnaUtama, k.WarnaAksen, k.LatarGelap)
+	a.gaya.Store(&gaya)
 	if k.ModePengembang {
 		a.pantau.Store(nil)
 		return

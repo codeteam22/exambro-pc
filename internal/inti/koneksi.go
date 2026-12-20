@@ -136,6 +136,7 @@ type infoLamtim struct {
 	Pengumuman   string `json:"pengumuman"`
 	Logo         string `json:"logo"` // data URI, "" bila tidak ada
 	BateraiMin   *int   `json:"baterai_min"`
+	Warna        string `json:"warna"`    // warna tema APK (#RRGGBB) → warna utama tema kustom
 	Proteksi     bool   `json:"proteksi"` // "Proteksi Exambro" aktif di server
 	Diterima     bool   `json:"diterima"` // User-Agent aplikasi ini diterima server
 	KodeKeluar   bool   `json:"kode_keluar"`
@@ -205,6 +206,7 @@ func (k klienServer) deteksiLamtim(u string) *infoLamtim {
 				Pengumuman   string `json:"pengumuman"`
 				Logo         string `json:"logo"`
 				BateraiMin   *int   `json:"baterai_min"`
+				Warna        string `json:"warna"`
 			} `json:"setelan"`
 		} `json:"apk"`
 	}
@@ -229,6 +231,9 @@ func (k klienServer) deteksiLamtim(u string) *infoLamtim {
 		info.NamaUjian = strings.TrimSpace(s.NamaUjian)
 		info.Pengumuman = strings.TrimSpace(s.Pengumuman)
 		info.BateraiMin = s.BateraiMin
+		if w := strings.TrimSpace(s.Warna); konfig.WarnaSah(w) {
+			info.Warna = strings.ToUpper(w)
+		}
 		if u := alamatLogoLamtim(dasar, s.Logo); u != "" {
 			info.Logo = k.unduhLogo(u)
 		}

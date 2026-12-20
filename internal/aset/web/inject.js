@@ -116,6 +116,7 @@
   `;
 
   let host, akar, elJam, elTitik, elBaterai, elLanggar, elToast, layarKeluar, layarKunci;
+  let gayaHost = []; // nama token tema kustom yang sedang terpasang di host
 
   const pasang = () => {
     if (host && host.isConnected) return;
@@ -288,7 +289,15 @@
   pendengar.push((o) => {
     switch (o.jenis) {
       case 'status':
-        if (o.tema) { pasang(); host.dataset.tema = o.tema; }
+        if (o.tema) {
+          pasang();
+          host.dataset.tema = o.tema;
+          // tema kustom: token warna dari Go, ditimpa lewat gaya sebaris host
+          const g = o.gaya || {};
+          gayaHost.forEach((p) => { if (!(p in g)) host.style.removeProperty(p); });
+          Object.entries(g).forEach(([p, v]) => host.style.setProperty(p, v));
+          gayaHost = Object.keys(g);
+        }
         if (o.webcam) mulaiKamera();
         aturLanggar(o.pelanggaran, o.maks);
         if (o.terkunci) kunci(o.pesan_kunci);

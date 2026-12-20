@@ -47,6 +47,13 @@ type Konfig struct {
 	Pengumuman string `json:"pengumuman"`
 	// Tema tampilan beranda, pengaturan, dan bilah ujian (lihat DaftarTema).
 	Tema string `json:"tema"`
+	// Tema "kustom": warna utama (kepala & tombol), warna aksen (#RRGGBB),
+	// dan latar gelap/terang.
+	WarnaUtama string `json:"warna_utama"`
+	WarnaAksen string `json:"warna_aksen"`
+	LatarGelap bool   `json:"latar_gelap"`
+	// Pola di kepala layar (lihat DaftarPola), berlaku untuk semua tema.
+	Pola string `json:"pola"`
 	// BateraiMin: ujian tidak bisa dimulai bila baterai di bawah persen ini
 	// dan tidak sedang diisi. 0 = hanya peringatan.
 	BateraiMin int      `json:"baterai_min"`
@@ -119,9 +126,23 @@ type Konfig struct {
 
 // DaftarTema tema tampilan yang tersedia; TemaBawaan dipakai bila kosong
 // atau tidak dikenal.
-var DaftarTema = []string{"dinas", "zamrud", "marun"}
+var DaftarTema = []string{"dinas", "zamrud", "marun", "kustom"}
 
 const TemaBawaan = "dinas"
+
+// DaftarPola pola kepala layar; PolaBawaan dipakai bila kosong/tidak dikenal.
+var DaftarPola = []string{"guilloche", "kawung", "parang", "titik", "garis", "tanpa"}
+
+const (
+	PolaBawaan       = "guilloche"
+	WarnaUtamaBawaan = "#1E4D8C"
+	WarnaAksenBawaan = "#D4A017"
+)
+
+var polaWarna = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+// WarnaSah melaporkan apakah w berbentuk #RRGGBB.
+func WarnaSah(w string) bool { return polaWarna.MatchString(w) }
 
 // Status hasil memuat konfigurasi.
 type Status string
@@ -179,6 +200,9 @@ func Bawaan() *Konfig {
 	return &Konfig{
 		NamaAplikasi:           "Ujian Online",
 		Tema:                   TemaBawaan,
+		Pola:                   PolaBawaan,
+		WarnaUtama:             WarnaUtamaBawaan,
+		WarnaAksen:             WarnaAksenBawaan,
 		Server:                 []Server{},
 		DomainTambahan:         []string{},
 		IzinkanKeluarDariWeb:   true,
@@ -313,6 +337,15 @@ func (k *Konfig) rapikan() {
 	k.BateraiMin = max(0, min(90, k.BateraiMin))
 	if !slices.Contains(DaftarTema, k.Tema) {
 		k.Tema = TemaBawaan
+	}
+	if !slices.Contains(DaftarPola, k.Pola) {
+		k.Pola = PolaBawaan
+	}
+	if !polaWarna.MatchString(k.WarnaUtama) {
+		k.WarnaUtama = WarnaUtamaBawaan
+	}
+	if !polaWarna.MatchString(k.WarnaAksen) {
+		k.WarnaAksen = WarnaAksenBawaan
 	}
 	if !LogoSah(k.Logo) {
 		k.Logo = ""
