@@ -4,19 +4,24 @@
 <meta charset="utf-8">
 <title>Tidak dapat terhubung</title>
 <style>
-  :root{--dinas:#0F2B4C;--dinas-2:#173C68;--emas:#C9972B;--kertas:#F2F4F7;--tinta:#15212F;--redup:#5B6B7D;--garis:#D9E0E8;--gagal:#B3261E;--gagal-l:#FBE6E4;
-    --papan:"Bahnschrift","DIN Alternate","Roboto Condensed","DejaVu Sans Condensed","Segoe UI",sans-serif;--mono:"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace}
+  :root{--mono:"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace}
+  :root,[data-tema="dinas"]{color-scheme:light;--dinas:#0F2B4C;--dinas-2:#173C68;--utama-teks:#fff;--emas:#C9972B;--kertas:#F2F4F7;--putih:#fff;--tinta:#15212F;--redup:#5B6B7D;--garis:#D9E0E8;--gagal:#B3261E;--gagal-l:#FBE6E4;
+    --pita:#0F2B4C;--papan:"Bahnschrift","DIN Alternate","Roboto Condensed","DejaVu Sans Condensed","Segoe UI",sans-serif}
+  [data-tema="zamrud"]{color-scheme:dark;--dinas:#CDB173;--dinas-2:#DDC690;--utama-teks:#0E1C17;--emas:#CDB173;--kertas:#0B1512;--putih:#12201B;--tinta:#ECE5D3;--redup:#A9B5AC;--garis:#24382F;--gagal:#EE7D72;--gagal-l:#331A19;
+    --pita:#06100D;--papan:"Constantia","Sitka Heading","Georgia","DejaVu Serif",serif}
+  [data-tema="marun"]{color-scheme:light;--dinas:#5E1A2D;--dinas-2:#78263D;--utama-teks:#fff;--emas:#C08A6B;--kertas:#F4F0F1;--putih:#fff;--tinta:#2A1519;--redup:#6F5A5F;--garis:#E7DCDF;--gagal:#B3261E;--gagal-l:#FBE6E4;
+    --pita:#3D0F1C;--papan:"Segoe UI Variable Display","Segoe UI",sans-serif}
   html,body{margin:0;height:100%;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;background:var(--kertas);color:var(--tinta);user-select:none}
   body{display:flex;flex-direction:column}
-  .pita{height:6px;background:var(--dinas);border-bottom:3px solid var(--emas)}
+  .pita{height:6px;background:var(--pita);border-bottom:3px solid var(--emas)}
   .tengah{flex:1;display:flex;align-items:center;justify-content:center;padding:24px}
-  .kartu{width:min(540px,94vw);background:#fff;border:1px solid var(--garis);border-radius:16px;padding:36px;text-align:center;box-shadow:0 10px 30px -12px rgba(15,43,76,.2)}
+  .kartu{width:min(540px,94vw);background:var(--putih);border:1px solid var(--garis);border-radius:16px;padding:36px;text-align:center;box-shadow:0 10px 30px -12px rgba(15,43,76,.2)}
   .ik{width:76px;height:76px;margin:0 auto 18px;border-radius:50%;background:var(--gagal-l);color:var(--gagal);display:flex;align-items:center;justify-content:center}
   svg{width:36px;height:36px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   h1{font-family:var(--papan);font-weight:600;font-size:23px;margin:0 0 8px}
   p{color:var(--redup);font-size:14.5px;line-height:1.6;margin:0 0 6px}
-  code{display:block;margin:16px 0 22px;padding:10px;background:var(--kertas);border:1px solid var(--garis);border-radius:8px;font-family:var(--mono);font-size:12.5px;color:#334155;word-break:break-all}
-  button{font:inherit;font-family:var(--papan);letter-spacing:.5px;font-weight:600;border:0;border-radius:9px;padding:13px 26px;cursor:pointer;background:var(--dinas);color:#fff;font-size:16px}
+  code{display:block;margin:16px 0 22px;padding:10px;background:var(--kertas);border:1px solid var(--garis);border-radius:8px;font-family:var(--mono);font-size:12.5px;color:var(--redup);word-break:break-all}
+  button{font:inherit;font-family:var(--papan);letter-spacing:.5px;font-weight:600;border:0;border-radius:9px;padding:13px 26px;cursor:pointer;background:var(--dinas);color:var(--utama-teks);font-size:16px}
   button:hover{background:var(--dinas-2)}
   button:focus-visible{outline:2.5px solid var(--emas);outline-offset:2px}
   .hitung{margin-top:12px;color:var(--redup);font-size:13px;font-variant-numeric:tabular-nums}
@@ -35,6 +40,7 @@
 <script>
 (() => {
   const q = new URLSearchParams(location.search);
+  if (/^(dinas|zamrud|marun)$/.test(q.get('t') || '')) document.body.dataset.tema = q.get('t');
   const kode = Number(q.get('k') || 0);
   const pesan = {
     '-1': ['Halaman berhenti bekerja', 'Mesin peramban mengalami gangguan. Tekan Coba lagi untuk memuat ulang.'],

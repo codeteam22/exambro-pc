@@ -55,12 +55,23 @@
     geser: '<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></svg>',
   };
 
+  // Token tema (sama dengan beranda); data-tema diisi dari pesan "status".
   const css = `
-  :host{all:initial}
+  :host{all:initial;--b-latar:rgba(15,23,42,.92);--b-teks:#e2e8f0;--b-garis:transparent;--k-latar:#fff;--k-teks:#0f172a;--k-redup:#475569;
+    --k-garis:#cbd5e1;--k-aksen:#2563eb;--k-utama:#2563eb;--k-utama-2:#1d4ed8;--k-utama-teks:#fff;--k-kedua:#f1f5f9;--k-kedua-2:#e2e8f0;
+    --k-fokus:rgba(37,99,235,.15);--kunci:#0b1220;--f-judul:"Segoe UI",system-ui,sans-serif;--j-tebal:700}
+  :host([data-tema="dinas"]){--b-latar:rgba(12,36,64,.94);--b-teks:#E6EDF6;--b-garis:rgba(201,151,43,.55);--k-aksen:#C9972B;--k-utama:#0F2B4C;--k-utama-2:#173C68;
+    --k-fokus:rgba(23,60,104,.16);--kunci:#0A1C33;--f-judul:"Bahnschrift","DIN Alternate","Segoe UI",sans-serif;--j-tebal:600}
+  :host([data-tema="zamrud"]){--b-latar:rgba(6,16,13,.94);--b-teks:#ECE5D3;--b-garis:rgba(205,177,115,.5);--k-latar:#12201B;--k-teks:#ECE5D3;--k-redup:#A9B5AC;
+    --k-garis:#36523F;--k-aksen:#CDB173;--k-utama:#CDB173;--k-utama-2:#DDC690;--k-utama-teks:#0E1C17;--k-kedua:#1C2B24;--k-kedua-2:#24382F;
+    --k-fokus:rgba(205,177,115,.24);--kunci:#06100D;--k-simbol:rgba(238,125,114,.16);--k-simbol-t:#F4978C;--f-judul:"Constantia","Sitka Heading","Georgia",serif;--j-tebal:600}
+  :host([data-tema="marun"]){--b-latar:rgba(43,9,19,.94);--b-teks:#FFF1EA;--b-garis:rgba(192,138,107,.6);--k-teks:#2A1519;--k-redup:#6F5A5F;--k-garis:#D6C5CA;
+    --k-aksen:#C08A6B;--k-utama:#5E1A2D;--k-utama-2:#78263D;--k-kedua:#F5EEF0;--k-kedua-2:#EADDE1;--k-fokus:rgba(94,26,45,.15);--kunci:#24070F;
+    --f-judul:"Segoe UI Variable Display","Segoe UI",sans-serif;--j-tebal:600}
   *{box-sizing:border-box;font-family:"Segoe UI",system-ui,-apple-system,sans-serif}
   svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .bilah{position:fixed;right:16px;bottom:16px;z-index:2147483646;display:flex;align-items:center;gap:2px;
-    background:rgba(15,23,42,.92);color:#e2e8f0;border-radius:999px;padding:4px 6px 4px 4px;
+    background:var(--b-latar);color:var(--b-teks);border:1px solid var(--b-garis);border-radius:999px;padding:4px 6px 4px 4px;
     box-shadow:0 6px 24px rgba(0,0,0,.28);font-size:13px;user-select:none;opacity:.55;transition:opacity .2s}
   .bilah:hover,.bilah.tetap{opacity:1}
   .pegangan{cursor:grab;color:#64748b;display:flex;padding:4px 2px}
@@ -79,9 +90,9 @@
   @keyframes muncul{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
   .layar{position:fixed;inset:0;z-index:2147483647;display:none;align-items:center;justify-content:center;background:rgba(2,6,23,.72);backdrop-filter:blur(6px)}
   .layar.buka{display:flex}
-  .layar.kunci{background:#0b1220}
+  .layar.kunci{background:var(--kunci)}
   .kamera{position:fixed;left:16px;bottom:16px;z-index:2147483646;width:176px;border-radius:12px;overflow:hidden;background:#0b1a2d;
-    box-shadow:0 8px 28px rgba(0,0,0,.35);border:2px solid #c9972b;display:none}
+    box-shadow:0 8px 28px rgba(0,0,0,.35);border:2px solid var(--k-aksen);display:none}
   .kamera.buka{display:block}
   .kamera video{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;transform:scaleX(-1);background:#0b1a2d}
   .kamera .lbl{position:absolute;left:6px;top:6px;font-size:10.5px;letter-spacing:1px;background:rgba(0,0,0,.6);color:#fff;padding:2px 7px;border-radius:4px;font-weight:600}
@@ -89,19 +100,19 @@
   @keyframes kedip{50%{opacity:.25}}
   .kamera .ket{display:none;position:absolute;inset:0;align-items:center;justify-content:center;text-align:center;padding:10px;font-size:12px;line-height:1.4;color:#fff;background:rgba(179,38,30,.88)}
   .kamera.mati{border-color:#b3261e}.kamera.mati .ket{display:flex}
-  .kartu{width:min(420px,92vw);background:#fff;color:#0f172a;border-radius:16px;padding:28px;box-shadow:0 30px 80px rgba(0,0,0,.4);text-align:center}
-  .kartu .simbol{width:56px;height:56px;margin:0 auto 12px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#fee2e2;color:#b91c1c}
+  .kartu{width:min(420px,92vw);background:var(--k-latar);color:var(--k-teks);border-radius:16px;padding:28px;box-shadow:0 30px 80px rgba(0,0,0,.4);text-align:center;border-top:4px solid var(--k-aksen)}
+  .kartu .simbol{width:56px;height:56px;margin:0 auto 12px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--k-simbol,#fee2e2);color:var(--k-simbol-t,#b91c1c)}
   .kartu .simbol svg{width:28px;height:28px}
-  .kartu h2{margin:0 0 6px;font-size:20px}
-  .kartu p{margin:0 0 18px;color:#475569;font-size:14px;line-height:1.5}
-  .kartu input{width:100%;padding:12px 14px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:15px;outline:none;margin-bottom:10px}
-  .kartu input:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.15)}
+  .kartu h2{margin:0 0 6px;font-size:21px;font-family:var(--f-judul);font-weight:var(--j-tebal)}
+  .kartu p{margin:0 0 18px;color:var(--k-redup);font-size:14px;line-height:1.5}
+  .kartu input{width:100%;padding:12px 14px;border:1.5px solid var(--k-garis);border-radius:10px;font-size:15px;outline:none;margin-bottom:10px;background:var(--k-latar);color:var(--k-teks)}
+  .kartu input:focus{border-color:var(--k-utama);box-shadow:0 0 0 3px var(--k-fokus)}
   .kartu .galat{color:#b91c1c;font-size:13px;min-height:18px;margin-bottom:8px}
   .kartu .aksi{display:flex;gap:10px}
   .kartu .aksi button{flex:1;width:auto;height:44px;border-radius:10px;font-weight:600;font-size:14px}
   .kartu .aksi .utama{background:#dc2626;color:#fff}.kartu .aksi .utama:hover{background:#b91c1c}
-  .kartu .aksi .biru{background:#2563eb;color:#fff}.kartu .aksi .biru:hover{background:#1d4ed8}
-  .kartu .aksi .kedua{background:#f1f5f9;color:#0f172a}.kartu .aksi .kedua:hover{background:#e2e8f0}
+  .kartu .aksi .biru{background:var(--k-utama);color:var(--k-utama-teks)}.kartu .aksi .biru:hover{background:var(--k-utama-2)}
+  .kartu .aksi .kedua{background:var(--k-kedua);color:var(--k-teks)}.kartu .aksi .kedua:hover{background:var(--k-kedua-2)}
   `;
 
   let host, akar, elJam, elTitik, elBaterai, elLanggar, elToast, layarKeluar, layarKunci;
@@ -277,6 +288,7 @@
   pendengar.push((o) => {
     switch (o.jenis) {
       case 'status':
+        if (o.tema) { pasang(); host.dataset.tema = o.tema; }
         if (o.webcam) mulaiKamera();
         aturLanggar(o.pelanggaran, o.maks);
         if (o.terkunci) kunci(o.pesan_kunci);

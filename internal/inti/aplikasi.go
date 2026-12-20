@@ -434,6 +434,14 @@ func (a *Aplikasi) terimaPesan(sumber, isi string) {
 		if bolehBeranda {
 			a.pasangPembaruan()
 		}
+	case "pembaruan_berkas":
+		if bolehBeranda {
+			a.pembaruanBerkas(m.Sandi)
+		}
+	case "pasang_komputer":
+		if bolehBeranda {
+			a.pasangKomputer(m.Sandi)
+		}
 	case "keluar_beranda":
 		if bolehBeranda {
 			a.keluarAplikasi()
@@ -498,6 +506,7 @@ func (a *Aplikasi) kirimKeadaan() {
 	a.kirim(map[string]any{
 		"jenis":           "keadaan",
 		"aplikasi":        k.NamaAplikasi,
+		"tema":            k.Tema,
 		"sekolah":         k.NamaSekolah,
 		"nama_ujian":      k.NamaUjian,
 		"logo":            alamatLogo(k.Logo),
@@ -531,6 +540,7 @@ func (a *Aplikasi) kirimStatus() {
 		"pelanggaran": a.pelanggaran,
 		"maks":        a.k.MaksPelanggaran,
 		"webcam":      a.modeUjian && a.k.WajibWebcam,
+		"tema":        a.k.Tema,
 	})
 }
 
@@ -1068,7 +1078,7 @@ func (a *Aplikasi) navigasiSelesai(raw string, sukses bool, kode int) {
 	}
 	a.urlTerakhir = tujuan
 	log.Printf("gagal memuat %s (kode %d)", tujuan, kode)
-	a.j.Navigasi(a.basis + "/galat?u=" + url.QueryEscape(tujuan) + "&k=" + strconv.Itoa(kode))
+	a.j.Navigasi(a.basis + "/galat?u=" + url.QueryEscape(tujuan) + "&k=" + strconv.Itoa(kode) + "&t=" + a.k.Tema)
 }
 
 // ---- pengaturan -------------------------------------------------------------------
@@ -1088,6 +1098,7 @@ func (a *Aplikasi) bukaPengaturan(sandi string) {
 		"sandi_keluar_diatur": a.k.SandiKeluar != "", "darurat_bawaan": a.k.DaruratBawaan(),
 		"kode_server": hostKode(a.k.KodeKeluarServer), "darurat_bawaan_teks": konfig.SandiDaruratBawaan,
 		"folder_log":      a.folderLog,
+		"pasang":          infoPasang(),
 		"aplikasi_bawaan": konfig.AplikasiTerlarangBawaan, "repo_bawaan": versi.Repo, "versi": versi.Versi,
 	})
 }
@@ -1111,9 +1122,6 @@ func (a *Aplikasi) bangunKonfig(raw json.RawMessage) (*konfig.Konfig, string) {
 	}
 	if r := strings.TrimSpace(baru.RepoGitHub); r != "" && strings.Count(r, "/") != 1 {
 		return nil, "Repo GitHub harus berformat pemilik/repo."
-	}
-	if baru.URLPembaruan != "" && konfig.NormalisasiURL(baru.URLPembaruan) == "" {
-		return nil, "Alamat cermin pembaruan tidak sah."
 	}
 	if baru.WajibWebcam {
 		baru.IzinkanKamera = true
@@ -1260,7 +1268,7 @@ func (a *Aplikasi) simpanPengaturanLanjut(m pesanMasuk) {
 	}
 	balas(true, pesan)
 
-	pembaruBerubah := baru.RepoGitHub != lama.RepoGitHub || baru.URLPembaruan != lama.URLPembaruan || baru.PeriksaPembaruan != lama.PeriksaPembaruan
+	pembaruBerubah := baru.RepoGitHub != lama.RepoGitHub || baru.PeriksaPembaruan != lama.PeriksaPembaruan
 	if pembaruBerubah {
 		a.aturPembaru()
 		a.pemb.hasil, a.pemb.Ada, a.pemb.Wajib = nil, false, false
@@ -1276,13 +1284,8 @@ func (a *Aplikasi) aturPembaru() {
 	if repo == "" {
 		repo = versi.Repo
 	}
-	cermin := ""
-	if a.k.URLPembaruan != "" {
-		cermin = konfig.NormalisasiURL(a.k.URLPembaruan)
-	}
 	a.pembaru = &pembaruan.Pembaru{
 		Repo:          repo,
-		URLCermin:     cermin,
 		VersiSekarang: versi.Versi,
 		KunciPublik:   versi.KunciPublik(),
 		Klien:         &http.Client{Timeout: 0},

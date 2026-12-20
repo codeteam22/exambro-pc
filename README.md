@@ -3,7 +3,8 @@
 Aplikasi *exam browser* (exambro) gratis dari **CODETEAM** untuk komputer **Windows 10/11** (utama) dan **Linux**.
 
 **Unduh:** [Rilis terbaru](https://github.com/codeteam22/exambro-pc/releases/latest) — `UjianOnline_windows_amd64.exe` (Windows 64-bit),
-`UjianOnline_windows_386.exe` (Windows 32-bit), `UjianOnline_linux_amd64` (Linux).
+`UjianOnline_windows_386.exe` (Windows 32-bit), `UjianOnline_linux_amd64` (Linux),
+`UjianOnline-offline-v….zip` (paket pembaruan untuk lab tanpa internet).
 
 Siswa hanya bisa membuka situs ujian yang diizinkan; komputer dikunci selama ujian;
 pelanggaran dicatat; aplikasi memperbarui dirinya sendiri dari **rilis GitHub publik**.
@@ -25,20 +26,23 @@ pelanggaran dicatat; aplikasi memperbarui dirinya sendiri dari **rilis GitHub pu
 | Pelanggaran | Pindah jendela, monitor tambahan, aplikasi terlarang dibuka → dicatat + notifikasi; setelah *N* pelanggaran layar dikunci, butuh **sandi pengawas** |
 | Aplikasi terlarang | Dipantau **sejak beranda** (notifikasi langsung), ditutup paksa saat ujian dimulai; bila tidak bisa ditutup (misal RustDesk/AnyDesk sebagai layanan) ujian tidak bisa dimulai · AnyDesk, TeamViewer, RustDesk, OBS, Bandicam, ShareX, Snipping Tool, Discord, Zoom, WhatsApp, Telegram, Task Manager, ChatGPT, dll. → ditutup paksa (daftar bisa diubah) |
 | Sandi | **Sandi pengawas** = membuka Pengaturan · **keluar ujian & buka layar terkunci** = kode keluar dari server CBT Ujian Online (bila ada) → selain itu **sandi keluar ujian** exambro → bila belum dibuat, sandi pengawas · **sandi darurat** selalu diterima (bawaannya tertulis di Pengaturan → Sandi, segera ganti) · PBKDF2/bcrypt, batas 5x salah lalu jeda 60 dtk |
+| Tema | 3 tema pilihan di Pengaturan → **Tampilan**, berlaku di beranda, pengaturan, bilah ujian, dan halaman gangguan: **Biru Dinas** (navy & emas, bawaan) · **Zamrud Malam** (gelap, zamrud & sampanye) · **Marun Keraton** (marun & emas mawar). Ciri bersama: pola garis pengaman (guilloche) di kepala layar |
 | Tampilan sekolah | **Logo sekolah** (unggah PNG/JPG, dikecilkan otomatis) di samping nama ujian · nama ujian · pengumuman di beranda · semuanya ikut **cadangan pengaturan** |
 | Layar ujian | Bilah kecil: jam, baterai, muat ulang, **Beranda (dengan konfirmasi)**, keluar |
-| Pembaruan | Dari GitHub Releases (`releases/latest/download`, tidak kena batas API 60/jam) atau cermin lokal · SHA-256 + tanda tangan **ed25519** · versi minimum (update wajib) · ganti diri + buka ulang otomatis |
+| Pembaruan | Dari GitHub Releases (`releases/latest/download`, tidak kena batas API 60/jam) · **tanpa internet: Pasang dari berkas** `UjianOnline-offline-v….zip` · SHA-256 + tanda tangan **ed25519** · versi lama ditolak · versi minimum (update wajib) · ganti diri + buka ulang otomatis |
+| Pemasangan | **Pasang di komputer** (Windows): salin dari flashdisk/Unduhan ke `C:\UjianOnline` beserta pengaturan & sandi, izin pembaruan untuk semua akun Windows, pintasan Desktop & menu Start |
 | Lain-lain | Log di `%LOCALAPPDATA%\UjianOnlinePC\log`: `error.log` (hanya galat & crash, kirim ini ke pengembang bila ada masalah) + log harian `YYYY-MM-DD.log` · tombol **Buka folder log** di Pengaturan → Lanjutan · pemulihan otomatis bila aplikasi mati mendadak · instance tunggal · halaman galat dengan coba-ulang otomatis · User-Agent bisa dipilih: `UjianOnlinePC/<versi>`, `Exambro`, `exambro`, `cbt-`, `safeexambrowser`, `seb`, `edu.exam.seb`, `cbtredis` (boleh lebih dari satu; bawaan `UjianOnlinePC exambro`) · mode pengembang bisa dimatikan tanpa buka ulang |
 
 ## Pemakaian di sekolah
 
-1. Salin `UjianOnline_windows_amd64.exe` (atau `_386` untuk Windows 32-bit) ke folder biasa,
-   misal `D:\UjianOnline\UjianOnline.exe` (hindari `Program Files` agar pembaruan bisa menulis file).
-2. Buka aplikasi → **Pengaturan pengawas** (kanan bawah) → buat **sandi pengawas**, isi **Server ujian**,
-   atur **Keamanan** dan **Webcam** → **Simpan pengaturan**.
-3. Pasang pengaturan yang sama di semua PC lab dengan salah satu cara:
-   - **Pengaturan pengawas → Cadangan pengaturan → Ekspor**, lalu di PC lain **Impor** berkas tersebut → Simpan; atau
-   - salin `config.json` (di samping aplikasi) ke semua PC.
+1. Unduh `UjianOnline_windows_amd64.exe` (atau `_386` untuk Windows 32-bit), simpan ke flashdisk sebagai
+   `UjianOnline.exe`, lalu jalankan.
+2. Buka **Pengaturan pengawas** (kanan bawah) → buat **sandi pengawas**, isi **Server ujian**,
+   atur **Keamanan**, **Webcam**, dan **Tampilan** → **Simpan pengaturan**. `config.json` tersimpan di flashdisk.
+3. Di setiap PC lab: jalankan `UjianOnline.exe` dari flashdisk → **Pengaturan pengawas → Pasang di komputer →
+   Pasang ke komputer ini**. Aplikasi + pengaturan + sandi disalin ke `C:\UjianOnline`, pintasan dibuat di
+   Desktop & menu Start, lalu aplikasi terbuka dari sana. Flashdisk boleh dicabut.
+   Cara lain: **Cadangan pengaturan → Ekspor**, lalu **Impor** di PC lain.
 4. Siswa menjalankan 3 tahap: pemeriksaan perangkat → setujui tata tertib → pilih server → **MULAI UJIAN**.
    Untuk keluar sebelum selesai, pengawas memasukkan **sandi keluar ujian** (tombol ⏻ di bilah kecil kanan bawah).
 
@@ -115,10 +119,30 @@ Workflow `.github/workflows/rilis.yml` otomatis: build Windows (amd64 + 386) & L
 `versi.json` + `versi.json.sig`, lalu menerbitkan GitHub Release. Pesan tag menjadi catatan rilis
 yang tampil di beranda. Repo tujuan pembaruan otomatis diisi dari nama repo GitHub saat build.
 
-### Lab tanpa internet (cermin lokal)
+### Lab tanpa internet (pasang dari berkas)
 
-Salin isi rilis (`versi.json`, `versi.json.sig`, file `UjianOnline_*`) ke server lokal, misal
-`http://192.168.1.10/exambro/`, lalu isi *Cermin lokal* di Pengaturan.
+1. Di komputer yang ada internet, buka [rilis terbaru](https://github.com/codeteam22/exambro-pc/releases/latest)
+   dan unduh **`UjianOnline-offline-v….zip`** (berisi aplikasi Windows 64/32-bit, Linux, `versi.json`
+   bertanda tangan, dan panduan `BACA-SAYA.txt`).
+2. Salin zip ke flashdisk / folder bersama. **Jangan diekstrak.**
+3. Di tiap PC: **Pengaturan pengawas → Pembaruan → Pasang dari berkas…** → pilih zip.
+   Aplikasi memeriksa tanda tangan & SHA-256, menolak berkas yang diubah atau versi yang lebih lama,
+   lalu terbuka ulang dengan versi baru. Pengaturan dan sandi tetap.
+
+### Tanda tangan digital (SmartScreen & antivirus)
+
+Exe tanpa tanda tangan digital memicu peringatan *"Windows protected your PC"* dan kadang dicurigai
+antivirus (exambro memang memblokir keyboard dan menutup aplikasi lain). Workflow sudah siap
+menandatangani otomatis lewat **SignPath Foundation** (gratis untuk proyek open-source):
+
+1. Tambahkan lisensi open-source ke repo (misal MIT), lalu daftar di <https://signpath.org>.
+2. Setelah disetujui, isi secret `SIGNPATH_API_TOKEN` dan variable `SIGNPATH_ORGANIZATION_ID`,
+   `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG` di repo GitHub.
+3. Rilis berikutnya otomatis bertanda tangan (SHA-256 di `versi.json` dihitung dari exe yang sudah ditandatangani).
+
+Sementara belum bertanda tangan: di layar SmartScreen pilih **More info → Run anyway** (cukup sekali per PC
+bila aplikasi dipasang lewat *Pasang di komputer*), dan laporkan deteksi palsu antivirus ke
+<https://www.microsoft.com/wdsi/filesubmission>.
 
 ## Build lokal
 
@@ -153,8 +177,8 @@ internal/inti                 alur aplikasi: beranda, ujian, pelanggaran, sandi,
 internal/jendela              jendela + mesin peramban + penguncian (Windows: Win32/WebView2, Linux: GTK/WebKitGTK)
 internal/aset/web             beranda.html, galat.html, inject.js (bilah ujian & API ExamBro)
 internal/konfig               config.json bersegel, sandi PBKDF2, daftar domain
-internal/pembaruan            cek & pasang pembaruan (GitHub/cermin), SHA-256, ed25519
+internal/pembaruan            cek & pasang pembaruan (GitHub / paket offline zip), SHA-256, ed25519
 internal/sistem               proses, VM, remote desktop, instance tunggal, dialog
-cmd/rilis                     alat rilis: kunci-baru, buat versi.json
+cmd/rilis                     alat rilis: kunci-baru, buat versi.json + paket offline
 winres/                       ikon & manifest Windows
 ```

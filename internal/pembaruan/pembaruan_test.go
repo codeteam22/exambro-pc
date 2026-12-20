@@ -1,6 +1,7 @@
 package pembaruan
 
 import (
+	"archive/zip"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -10,6 +11,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -103,5 +106,78 @@ func TestUnduhHashSalah(t *testing.T) {
 	}
 	if err := p.unduh(context.Background(), p.urlAset(hasil.Info, hasil.Aset.Nama), t.TempDir()+"/x", *hasil.Aset, nil); err == nil {
 		t.Fatal("SHA-256 salah harus ditolak")
+	}
+}
+
+// paket membuat zip paket offline di folder sementara.
+func paket(t *testing.T, isi map[string][]byte) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "UjianOnline-offline.zip")
+	f, err := os.Create(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := zip.NewWriter(f)
+	for nama, b := range isi {
+		e, _ := w.Create(nama)
+		e.Write(b)
+	}
+	w.Close()
+	f.Close()
+	return p
+}
+
+func TestPaketOffline(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	biner := []byte("biner versi baru dari flashdisk")
+	h := sha256.Sum256(biner)
+	info := Info{Versi: "1.3.0", Aset: map[string]Aset{
+		Platform(): {Nama: "UjianOnline_x", SHA256: hex.EncodeToString(h[:]), Ukuran: int64(len(biner))},
+	}}
+	data, _ := json.Marshal(info)
+	sig := []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(priv, data)))
+	p := &Pembaru{VersiSekarang: "1.2.2", KunciPublik: base64.StdEncoding.EncodeToString(pub)}
+
+	// paket sah (dengan folder pembungkus) → terpasang
+	sah := paket(t, map[string][]byte{"rilis/versi.json": data, "rilis/versi.json.sig": sig, "rilis/UjianOnline_x": biner})
+	z, hasil, err := p.BacaPaket(sah)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(t.TempDir(), "UjianOnline.exe")
+	os.WriteFile(exe, []byte("versi lama"), 0o755)
+	if err := PasangPaket(z, hasil, exe); err != nil {
+		t.Fatal(err)
+	}
+	z.Close()
+	if b, _ := os.ReadFile(exe); string(b) != string(biner) {
+		t.Fatalf("aplikasi tidak terganti: %q", b)
+	}
+
+	tolak := func(nama string, isi map[string][]byte, pb *Pembaru) {
+		t.Helper()
+		if z, _, err := pb.BacaPaket(paket(t, isi)); err == nil {
+			z.Close()
+			t.Fatalf("%s: harus ditolak", nama)
+		} else {
+			t.Logf("%s: %v", nama, err)
+		}
+	}
+	tolak("tanpa tanda tangan", map[string][]byte{"versi.json": data, "UjianOnline_x": biner}, p)
+	tolak("tanda tangan kunci lain", map[string][]byte{"versi.json": data, "versi.json.sig": []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(ed25519.NewKeyFromSeed(make([]byte, 32)), data))), "UjianOnline_x": biner}, p)
+	tolak("bukan paket", map[string][]byte{"catatan.txt": []byte("x")}, p)
+	tolak("versi sama/lebih lama", map[string][]byte{"versi.json": data, "versi.json.sig": sig, "UjianOnline_x": biner}, &Pembaru{VersiSekarang: "1.3.0", KunciPublik: p.KunciPublik})
+
+	// biner diganti setelah ditandatangani → SHA-256 tidak cocok saat dipasang
+	z, hasil, err = p.BacaPaket(paket(t, map[string][]byte{"versi.json": data, "versi.json.sig": sig, "UjianOnline_x": []byte("biner versi baru dari flashdis!")}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	if err := PasangPaket(z, hasil, exe); err == nil {
+		t.Fatal("biner yang diubah harus ditolak")
+	}
+	if b, _ := os.ReadFile(exe); string(b) != string(biner) {
+		t.Fatal("aplikasi terpasang tidak boleh berubah bila paket ditolak")
 	}
 }

@@ -8,6 +8,12 @@
 #   KUNCI_SEGEL              opsional, kunci segel config.json (JANGAN diganti setelah rilis pertama)
 # Variable opsional:
 #   VERSI_MINIMUM            versi di bawah ini WAJIB update sebelum ujian (misal 1.0.0)
+#
+# Tanda tangan digital (opsional, gratis untuk proyek open-source lewat
+# SignPath Foundation). Aktif otomatis bila secret SIGNPATH_API_TOKEN terisi:
+#   secret   SIGNPATH_API_TOKEN
+#   variable SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG, SIGNPATH_SIGNING_POLICY_SLUG
+# Tanpa itu, rilis tetap jalan tanpa tanda tangan.
 name: Rilis
 
 on:
@@ -20,16 +26,38 @@ permissions:
 jobs:
   windows:
     runs-on: ubuntu-latest
+    env:
+      TANDA_TANGAN: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Build Windows (amd64 + 386)
         env:
           KUNCI_SEGEL: ${{ secrets.KUNCI_SEGEL }}
         run: ./build.sh windows "${GITHUB_REF_NAME}" "${GITHUB_REPOSITORY}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
+        id: mentah
+        with:
+          name: windows-mentah
+          path: dist/*
+      - name: Tanda tangan digital (SignPath)
+        if: env.TANDA_TANGAN == 'true'
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.mentah.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist-tertanda
+      - name: Pakai hasil bertanda tangan
+        if: env.TANDA_TANGAN == 'true'
+        run: rm -rf dist && mv dist-tertanda dist && ls -la dist
+      # SHA-256 di versi.json dihitung dari berkas AKHIR (sesudah ditandatangani)
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: dist/*
@@ -38,8 +66,8 @@ jobs:
     # 22.04: glibc lebih lama → binary jalan di Ubuntu 22.04/24.04, Debian 12/13, Mint 21+
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Pustaka GTK/WebKit
@@ -48,7 +76,7 @@ jobs:
         env:
           KUNCI_SEGEL: ${{ secrets.KUNCI_SEGEL }}
         run: ./build.sh linux "${GITHUB_REF_NAME}" "${GITHUB_REPOSITORY}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: dist/*
@@ -57,14 +85,18 @@ jobs:
     needs: [windows, linux]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
+          name: windows
           path: dist
-          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux
+          path: dist
       - name: versi.json + tanda tangan
         env:
           KUNCI_RAHASIA_PEMBARUAN: ${{ secrets.KUNCI_RAHASIA_PEMBARUAN }}
@@ -77,6 +109,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # dist/ berisi aplikasi, versi.json(.sig), dan paket offline UjianOnline-offline-v*.zip
           gh release create "${GITHUB_REF_NAME}" dist/* \
             --title "Ujian Online PC ${GITHUB_REF_NAME}" \
             --generate-notes --latest

@@ -45,6 +45,8 @@ type Konfig struct {
 	Logo string `json:"logo"`
 	// Pengumuman dari pengawas, tampil di beranda.
 	Pengumuman string `json:"pengumuman"`
+	// Tema tampilan beranda, pengaturan, dan bilah ujian (lihat DaftarTema).
+	Tema string `json:"tema"`
 	// BateraiMin: ujian tidak bisa dimulai bila baterai di bawah persen ini
 	// dan tidak sedang diisi. 0 = hanya peringatan.
 	BateraiMin int      `json:"baterai_min"`
@@ -103,9 +105,6 @@ type Konfig struct {
 	PeriksaPembaruan bool `json:"periksa_pembaruan"`
 	// RepoGitHub menimpa repo bawaan hasil build (format "pemilik/repo").
 	RepoGitHub string `json:"repo_github"`
-	// URLPembaruan: cermin lokal (misal http://192.168.1.10/exambro) berisi
-	// versi.json + file aplikasi, untuk lab tanpa akses GitHub.
-	URLPembaruan string `json:"url_pembaruan"`
 
 	// MintaAdmin: aplikasi meminta hak Administrator (UAC) saat dibuka agar
 	// Task Manager, kunci layar, dll. di layar Ctrl+Alt+Del bisa dimatikan.
@@ -117,6 +116,12 @@ type Konfig struct {
 
 	Segel string `json:"segel"`
 }
+
+// DaftarTema tema tampilan yang tersedia; TemaBawaan dipakai bila kosong
+// atau tidak dikenal.
+var DaftarTema = []string{"dinas", "zamrud", "marun"}
+
+const TemaBawaan = "dinas"
 
 // Status hasil memuat konfigurasi.
 type Status string
@@ -173,6 +178,7 @@ func (k *Konfig) DaftarTerlarang() []string {
 func Bawaan() *Konfig {
 	return &Konfig{
 		NamaAplikasi:           "Ujian Online",
+		Tema:                   TemaBawaan,
 		Server:                 []Server{},
 		DomainTambahan:         []string{},
 		IzinkanKeluarDariWeb:   true,
@@ -305,6 +311,9 @@ func (k *Konfig) rapikan() {
 		k.IzinkanKamera = true
 	}
 	k.BateraiMin = max(0, min(90, k.BateraiMin))
+	if !slices.Contains(DaftarTema, k.Tema) {
+		k.Tema = TemaBawaan
+	}
 	if !LogoSah(k.Logo) {
 		k.Logo = ""
 	}

@@ -1,5 +1,5 @@
 // Package pembaruan memeriksa dan memasang versi baru aplikasi dari rilis
-// GitHub publik (atau cermin lokal).
+// GitHub publik, atau dari paket offline (zip) untuk lab tanpa internet.
 //
 // Tiap rilis memuat:
 //
@@ -13,6 +13,7 @@
 package pembaruan
 
 import (
+	"archive/zip"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -25,6 +26,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -60,7 +62,7 @@ type Hasil struct {
 // Pembaru mengatur sumber dan verifikasi pembaruan.
 type Pembaru struct {
 	Repo          string // "pemilik/repo"
-	URLCermin     string // opsional, menimpa GitHub
+	URLCermin     string // menimpa GitHub (dipakai pengujian)
 	VersiSekarang string
 	KunciPublik   string // ed25519 base64; kosong = tanda tangan tidak diwajibkan
 	Klien         *http.Client
@@ -210,6 +212,12 @@ func (p *Pembaru) unduh(ctx context.Context, u, tujuan string, a Aset, kemajuan 
 	if total <= 0 {
 		total = res.ContentLength
 	}
+	return salinTerverifikasi(res.Body, tujuan, a, total, kemajuan)
+}
+
+// salinTerverifikasi menulis src ke tujuan sambil menghitung SHA-256, lalu
+// memastikan ukuran & hash cocok dengan a.
+func salinTerverifikasi(src io.Reader, tujuan string, a Aset, total int64, kemajuan func(int64, int64)) error {
 	f, err := os.OpenFile(tujuan, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
 	if err != nil {
 		return fmt.Errorf("tidak bisa menulis di folder aplikasi (jalankan sebagai Administrator atau pindahkan aplikasi ke folder biasa): %w", err)
@@ -222,7 +230,7 @@ func (p *Pembaru) unduh(ctx context.Context, u, tujuan string, a Aset, kemajuan 
 	var sudah int64
 	buf := make([]byte, 64<<10)
 	terakhir := time.Time{}
-	src := io.LimitReader(res.Body, batas)
+	src = io.LimitReader(src, batas)
 	for {
 		n, errBaca := src.Read(buf)
 		if n > 0 {
@@ -242,7 +250,7 @@ func (p *Pembaru) unduh(ctx context.Context, u, tujuan string, a Aset, kemajuan 
 		}
 		if errBaca != nil {
 			f.Close()
-			return fmt.Errorf("unduhan terputus: %w", errBaca)
+			return fmt.Errorf("berkas baru gagal dibaca (unduhan terputus atau paket rusak): %w", errBaca)
 		}
 	}
 	if err := f.Close(); err != nil {
@@ -255,9 +263,108 @@ func (p *Pembaru) unduh(ctx context.Context, u, tujuan string, a Aset, kemajuan 
 		return fmt.Errorf("ukuran file tidak cocok (%d dari %d byte)", sudah, a.Ukuran)
 	}
 	if got := hex.EncodeToString(hash.Sum(nil)); !strings.EqualFold(got, a.SHA256) {
-		return errors.New("SHA-256 file unduhan tidak cocok — file rusak atau dipalsukan")
+		return errors.New("SHA-256 file tidak cocok — file rusak atau dipalsukan")
 	}
 	return nil
+}
+
+// ---- paket offline --------------------------------------------------------------
+
+// BatasPaket ukuran maksimal berkas paket offline.
+const BatasPaket = 512 << 20
+
+// BacaPaket membuka paket pembaruan offline (zip berisi versi.json,
+// versi.json.sig, dan berkas aplikasi tiap platform), memverifikasi tanda
+// tangan versi.json, dan memastikan versinya lebih baru dari yang terpasang.
+// Pemanggil wajib menutup zip.
+func (p *Pembaru) BacaPaket(path string) (*zip.ReadCloser, *Hasil, error) {
+	if st, err := os.Stat(path); err != nil {
+		return nil, nil, fmt.Errorf("berkas tidak dapat dibaca: %w", err)
+	} else if st.Size() > BatasPaket {
+		return nil, nil, errors.New("berkas terlalu besar untuk paket pembaruan")
+	}
+	z, err := zip.OpenReader(path)
+	if err != nil {
+		return nil, nil, errors.New("berkas bukan paket pembaruan (.zip) yang sah")
+	}
+	gagal := func(e error) (*zip.ReadCloser, *Hasil, error) { z.Close(); return nil, nil, e }
+	data, err := bacaEntri(z, "versi.json", 1<<20)
+	if err != nil {
+		return gagal(errors.New("versi.json tidak ada di dalam berkas — pastikan yang dipilih berkas UjianOnline-offline-….zip dari halaman rilis"))
+	}
+	if p.KunciPublik != "" {
+		sig, err := bacaEntri(z, "versi.json.sig", 4096)
+		if err != nil {
+			return gagal(errors.New("tanda tangan versi.json tidak ada di dalam berkas — pembaruan ditolak"))
+		}
+		if err := Verifikasi(p.KunciPublik, data, string(sig)); err != nil {
+			return gagal(err)
+		}
+	}
+	var info Info
+	if err := json.Unmarshal(data, &info); err != nil {
+		return gagal(fmt.Errorf("versi.json tidak sah: %w", err))
+	}
+	// Rilis lama juga bertanda tangan sah; jangan izinkan turun versi.
+	if Bandingkan(info.Versi, p.VersiSekarang) <= 0 {
+		return gagal(fmt.Errorf("versi di berkas (%s) tidak lebih baru dari versi terpasang (%s)", info.Versi, p.VersiSekarang))
+	}
+	h := &Hasil{Info: info, Ada: true}
+	h.Wajib = info.Minimum != "" && Bandingkan(p.VersiSekarang, info.Minimum) < 0
+	a, ok := info.Aset[Platform()]
+	if !ok || a.Nama == "" || len(a.SHA256) != 64 || cariEntri(z, a.Nama) == nil {
+		return gagal(fmt.Errorf("berkas tidak memuat aplikasi untuk %s", Platform()))
+	}
+	h.Aset = &a
+	return z, h, nil
+}
+
+// PasangPaket mengganti file aplikasi exe dengan berkas dari paket yang
+// sudah dibaca BacaPaket (SHA-256 diperiksa ulang saat disalin).
+func PasangPaket(z *zip.ReadCloser, h *Hasil, exe string) error {
+	e := cariEntri(z, h.Aset.Nama)
+	if e == nil {
+		return errors.New("berkas aplikasi tidak ditemukan di paket")
+	}
+	r, err := e.Open()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	baru := exe + ".baru"
+	if err := salinTerverifikasi(r, baru, *h.Aset, h.Aset.Ukuran, nil); err != nil {
+		_ = os.Remove(baru)
+		return err
+	}
+	if err := ganti(exe, baru); err != nil {
+		_ = os.Remove(baru)
+		return err
+	}
+	return nil
+}
+
+// cariEntri mencari berkas berdasarkan nama dasarnya (paket boleh berisi
+// satu folder pembungkus).
+func cariEntri(z *zip.ReadCloser, nama string) *zip.File {
+	for _, f := range z.File {
+		if !f.FileInfo().IsDir() && path.Base(f.Name) == nama {
+			return f
+		}
+	}
+	return nil
+}
+
+func bacaEntri(z *zip.ReadCloser, nama string, batas int64) ([]byte, error) {
+	f := cariEntri(z, nama)
+	if f == nil {
+		return nil, os.ErrNotExist
+	}
+	r, err := f.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	return io.ReadAll(io.LimitReader(r, batas))
 }
 
 // PathAplikasi path absolut file aplikasi yang sedang berjalan.

@@ -33,6 +33,16 @@ type DialogBerkas struct {
 	Simpan     bool   // true = dialog "Simpan sebagai", false = "Buka"
 	Judul      string // judul dialog
 	NamaBawaan string // nama berkas awal (dialog simpan)
+	// Jenis berkas yang ditampilkan; kosong = berkas pengaturan *.json.
+	NamaJenis string // misal "Paket pembaruan (*.zip)"
+	Ekstensi  string // tanpa titik, misal "zip"
+}
+
+func (d DialogBerkas) jenis() (nama, ekstensi string) {
+	if d.Ekstensi == "" {
+		return "Berkas pengaturan (*.json)", "json"
+	}
+	return d.NamaJenis, d.Ekstensi
 }
 
 // OpsiKunci pengaturan penguncian selama ujian.

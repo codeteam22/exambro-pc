@@ -55,8 +55,9 @@ const (
 // thread UI; ok=false bila dibatalkan.
 func (j *Jendela) PilihBerkas(d DialogBerkas, selesai func(path string, ok bool)) {
 	// "Berkas pengaturan (*.json)\0*.json\0Semua berkas (*.*)\0*.*\0\0"
+	namaJenis, eks := d.jenis()
 	var filter []uint16
-	for _, s := range []string{"Berkas pengaturan (*.json)", "*.json", "Semua berkas (*.*)", "*.*"} {
+	for _, s := range []string{namaJenis, "*." + eks, "Semua berkas (*.*)", "*.*"} {
 		u, _ := windows.UTF16FromString(s)
 		filter = append(filter, u...)
 	}
@@ -72,7 +73,7 @@ func (j *Jendela) PilihBerkas(d DialogBerkas, selesai func(path string, ok bool)
 		awal = filepath.Join(home, "Documents")
 	}
 	judul, _ := windows.UTF16PtrFromString(d.Judul)
-	ext, _ := windows.UTF16PtrFromString("json")
+	ext, _ := windows.UTF16PtrFromString(eks)
 	dir, _ := windows.UTF16PtrFromString(awal)
 	o := openFileName{
 		hwndOwner:       j.hwnd,

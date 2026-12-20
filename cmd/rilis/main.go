@@ -8,10 +8,13 @@
 //	go run ./cmd/rilis buat -dist dist -versi 1.2.0 [-minimum 1.0.0] [-catatan "..."]
 //	    Menghitung SHA-256 setiap file UjianOnline_<os>_<arch>[.exe] di folder
 //	    dist lalu menulis dist/versi.json. Bila env KUNCI_RAHASIA_PEMBARUAN
-//	    terisi, juga menulis dist/versi.json.sig.
+//	    terisi, juga menulis dist/versi.json.sig. Terakhir menulis paket offline
+//	    dist/UjianOnline-offline-v<versi>.zip (versi.json + .sig + semua berkas
+//	    aplikasi + panduan) untuk lab tanpa internet.
 package main
 
 import (
+	"archive/zip"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -119,6 +122,7 @@ func buat(args []string) {
 			gagal(fmt.Errorf("aplikasi mewajibkan tanda tangan (kunci_publik.txt terisi) tetapi KUNCI_RAHASIA_PEMBARUAN kosong"))
 		}
 		fmt.Println("PERINGATAN: KUNCI_RAHASIA_PEMBARUAN kosong — versi.json tidak ditandatangani.")
+		tulisPaket(*dist, info)
 		return
 	}
 	priv, err := base64.StdEncoding.DecodeString(rahasia)
@@ -138,6 +142,67 @@ func buat(args []string) {
 		gagal(err)
 	}
 	fmt.Println("ditulis:", tujuan+".sig")
+	tulisPaket(*dist, info)
+}
+
+const panduanOffline = `PEMBARUAN TANPA INTERNET - Ujian Online PC versi %s
+==========================================================
+
+JANGAN diekstrak. Berkas .zip ini dipasang apa adanya.
+
+1. Salin berkas ini ke flashdisk atau folder bersama di jaringan sekolah.
+2. Di setiap komputer ujian, buka aplikasi Ujian Online.
+3. Tekan "Pengaturan pengawas" (pojok kanan bawah), masukkan sandi pengawas.
+4. Buka menu "Pembaruan", tekan "Pasang dari berkas...".
+5. Pilih berkas zip ini. Aplikasi memeriksa keaslian berkas, lalu terbuka
+   ulang sendiri dengan versi baru. Pengaturan & sandi tidak berubah.
+
+Berkas yang diubah atau tidak asli otomatis ditolak.
+Isi paket: aplikasi Windows 64-bit, Windows 32-bit, dan Linux 64-bit.
+`
+
+// tulisPaket membuat paket pembaruan offline berisi versi.json(.sig), semua
+// berkas aplikasi, dan panduan singkat.
+func tulisPaket(dist string, info pembaruan.Info) {
+	tujuan := filepath.Join(dist, "UjianOnline-offline-v"+info.Versi+".zip")
+	f, err := os.Create(tujuan)
+	if err != nil {
+		gagal(err)
+	}
+	w := zip.NewWriter(f)
+	tambah := func(nama string, isi io.Reader) {
+		h := &zip.FileHeader{Name: nama, Method: zip.Deflate, Modified: time.Now()}
+		e, err := w.CreateHeader(h)
+		if err == nil {
+			_, err = io.Copy(e, isi)
+		}
+		if err != nil {
+			gagal(err)
+		}
+	}
+	tambah("BACA-SAYA.txt", strings.NewReader(strings.ReplaceAll(fmt.Sprintf(panduanOffline, info.Versi), "\n", "\r\n")))
+	nama := []string{"versi.json", "versi.json.sig"}
+	for _, a := range info.Aset {
+		nama = append(nama, a.Nama)
+	}
+	for _, n := range nama {
+		src, err := os.Open(filepath.Join(dist, n))
+		if os.IsNotExist(err) && n == "versi.json.sig" {
+			continue
+		}
+		if err != nil {
+			gagal(err)
+		}
+		tambah(n, src)
+		src.Close()
+	}
+	if err := w.Close(); err != nil {
+		gagal(err)
+	}
+	if err := f.Close(); err != nil {
+		gagal(err)
+	}
+	fmt.Println("ditulis:", tujuan)
 }
 
 func hash(path string) (string, int64, error) {

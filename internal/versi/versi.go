@@ -25,6 +25,11 @@ var (
 
 	// Waktu build (RFC3339), informatif saja.
 	Dibangun = ""
+
+	// KunciPublikUji menimpa kunci publik tertanam — HANYA untuk build uji
+	// lokal (-ldflags -X), supaya paket pembaruan bisa diuji tanpa kunci
+	// rahasia rilis. Build rilis tidak pernah mengisinya.
+	KunciPublikUji = ""
 )
 
 //go:embed kunci_publik.txt
@@ -33,7 +38,12 @@ var kunciPublik string
 // KunciPublik mengembalikan kunci publik ed25519 (base64) untuk memverifikasi
 // tanda tangan versi.json. Kosong = verifikasi tanda tangan dilewati
 // (hash SHA-256 file tetap diperiksa).
-func KunciPublik() string { return strings.TrimSpace(kunciPublik) }
+func KunciPublik() string {
+	if KunciPublikUji != "" {
+		return KunciPublikUji
+	}
+	return strings.TrimSpace(kunciPublik)
+}
 
 // Dev menandai build lokal (bukan rilis resmi).
 func Dev() bool { return strings.Contains(Versi, "dev") }
