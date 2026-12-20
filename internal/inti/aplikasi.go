@@ -97,6 +97,7 @@ type Aplikasi struct {
 	pantau         atomic.Pointer[[]string]
 	terlarangLapor string
 
+	folderLog     string
 	mulaiOtomatis string // --mulai=URL: langsung masuk ujian setelah beranda siap
 }
 
@@ -141,7 +142,7 @@ func Jalankan() int {
 	pembaruan.BersihkanSisa()
 
 	dataDir := folderData()
-	siapkanLog(dataDir)
+	folderLog := siapkanLog(dataDir)
 	log.Printf("=== mulai versi %s (%s) ===", versi.Versi, pembaruan.Platform())
 	if jendela.Pulihkan() {
 		log.Printf("pengaturan sistem dari sesi sebelumnya yang terhenti mendadak telah dipulihkan")
@@ -172,7 +173,7 @@ func Jalankan() int {
 		log.Printf("mesin peramban versi tetap dari %s (%s)", folderMesin, versiMesin)
 	}
 
-	a := &Aplikasi{versiMesin: versiMesin, namaOS: sistem.NamaOS(), mesinTetap: folderMesin != "", kodeTertunda: map[string]string{}}
+	a := &Aplikasi{folderLog: folderLog, versiMesin: versiMesin, namaOS: sistem.NamaOS(), mesinTetap: folderMesin != "", kodeTertunda: map[string]string{}}
 	for _, arg := range os.Args[1:] {
 		if v, ok := strings.CutPrefix(arg, "--mulai="); ok {
 			a.mulaiOtomatis = v
@@ -265,24 +266,6 @@ func folderData() string {
 	d := filepath.Join(dir, "UjianOnlinePC")
 	_ = os.MkdirAll(d, 0o700)
 	return d
-}
-
-func siapkanLog(dataDir string) {
-	dir := filepath.Join(dataDir, "log")
-	_ = os.MkdirAll(dir, 0o700)
-	// simpan log 30 hari terakhir
-	if ent, err := os.ReadDir(dir); err == nil {
-		batas := time.Now().AddDate(0, 0, -30)
-		for _, e := range ent {
-			if info, err := e.Info(); err == nil && info.ModTime().Before(batas) {
-				_ = os.Remove(filepath.Join(dir, e.Name()))
-			}
-		}
-	}
-	f, err := os.OpenFile(filepath.Join(dir, time.Now().Format("2006-01-02")+".log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err == nil {
-		log.SetOutput(f)
-	}
 }
 
 func (a *Aplikasi) penanganan() jendela.Penanganan {
@@ -384,6 +367,16 @@ func (a *Aplikasi) terimaPesan(sumber, isi string) {
 				a.layar = m.Layar
 			}
 			a.kirimPemeriksaan()
+		}
+	case "buka_log":
+		// Hanya dari Pengaturan (sandi pengawas) & sebelum ujian: Explorer
+		// tidak boleh jadi jalan keluar siswa.
+		if bolehBeranda {
+			if ok, pesan := a.cekSandi(m.Sandi); !ok {
+				a.kirim(map[string]any{"jenis": "toast", "tipe": "bahaya", "pesan": pesan})
+				return
+			}
+			sistem.BukaTautan(a.folderLog)
 		}
 	case "cek_server":
 		if bolehBeranda {
@@ -1094,6 +1087,7 @@ func (a *Aplikasi) bukaPengaturan(sandi string) {
 		"jenis": "pengaturan", "ok": true, "konfig": salin, "sandi_diatur": a.k.SandiDiatur(),
 		"sandi_keluar_diatur": a.k.SandiKeluar != "", "darurat_bawaan": a.k.DaruratBawaan(),
 		"kode_server": hostKode(a.k.KodeKeluarServer), "darurat_bawaan_teks": konfig.SandiDaruratBawaan,
+		"folder_log":      a.folderLog,
 		"aplikasi_bawaan": konfig.AplikasiTerlarangBawaan, "repo_bawaan": versi.Repo, "versi": versi.Versi,
 	})
 }

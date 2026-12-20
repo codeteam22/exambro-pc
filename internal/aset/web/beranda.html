@@ -588,6 +588,11 @@
         <h3>Lanjutan</h3>
         <p class="ket">Pengaturan teknis. Biarkan bawaan bila tidak yakin.</p>
         <div class="kotak">
+          <h4>Log &amp; masalah</h4>
+          <div class="baris"><div class="lbl"><b>Folder log</b><small>Bila aplikasi bermasalah (tertutup sendiri, server tidak terbuka, dll.), buka folder ini dan kirim berkas <code>error.log</code> ke pengembang. Catatan lengkap per hari ada di berkas <code>tanggal.log</code>.</small><small><code id="folderLog"></code></small></div>
+            <div><button type="button" class="b-kedua b-kecil" id="bBukaLog">Buka folder log</button></div></div>
+        </div>
+        <div class="kotak">
           <div class="baris tumpuk"><div class="lbl"><b>Penanda aplikasi (User-Agent)</b><small>Kata ini ditambahkan ke identitas peramban. Server CBT biasanya hanya mengizinkan peramban yang User-Agent-nya mengandung kata tertentu — pilih sesuai yang diminta server Anda. Boleh lebih dari satu, pisahkan dengan spasi.</small></div>
             <input type="text" data-k="user_agent_tambahan" id="fUA" placeholder="UjianOnlinePC">
             <div class="pilih-ua" id="pilihUA"></div>
@@ -1021,6 +1026,7 @@
     };
     fr.readAsDataURL(f);
   };
+  $('#bBukaLog').onclick = () => kirim({ aksi: 'buka_log', sandi: sandiPengaturan });
   $('#bHapusLogo').onclick = () => { logoData = ''; gambarLogo(); segarkanStatus(); };
 
   // sandi keluar & darurat
@@ -1210,6 +1216,7 @@
         $('#ketRepo').textContent = o.repo_bawaan ? `Kosongkan untuk memakai repo bawaan (${o.repo_bawaan}).` : 'Isi format pemilik/repo.';
         versiApp = o.versi;
         infoSandi = o;
+        $('#folderLog').textContent = o.folder_log || '';
         isiForm(o.konfig, o.sandi_diatur);
         gambarUA();
         awal = JSON.stringify(kumpulkan());
@@ -1243,6 +1250,7 @@
         segarkanStatus();
         break;
       case 'cek_server': terimaCekServer(o); break;
+      case 'toast': if (o.pesan) toast(o.pesan, o.tipe); break;
       case 'terlarang': {
         const n = (o.nama || []).join(', ');
         toast(`Aplikasi terlarang terdeteksi: ${n}. ` + (o.tutup ? 'Aplikasi itu akan ditutup paksa saat ujian dimulai — simpan pekerjaan Anda.' : 'Tutup aplikasi itu sebelum memulai ujian.'), 'bahaya', 9000);

@@ -28,7 +28,7 @@ pelanggaran dicatat; aplikasi memperbarui dirinya sendiri dari **rilis GitHub pu
 | Tampilan sekolah | **Logo sekolah** (unggah PNG/JPG, dikecilkan otomatis) di samping nama ujian · nama ujian · pengumuman di beranda · semuanya ikut **cadangan pengaturan** |
 | Layar ujian | Bilah kecil: jam, baterai, muat ulang, **Beranda (dengan konfirmasi)**, keluar |
 | Pembaruan | Dari GitHub Releases (`releases/latest/download`, tidak kena batas API 60/jam) atau cermin lokal · SHA-256 + tanda tangan **ed25519** · versi minimum (update wajib) · ganti diri + buka ulang otomatis |
-| Lain-lain | Log harian di `%LOCALAPPDATA%\UjianOnlinePC\log` · pemulihan otomatis bila aplikasi mati mendadak · instance tunggal · halaman galat dengan coba-ulang otomatis · User-Agent bisa dipilih: `UjianOnlinePC/<versi>`, `Exambro`, `exambro`, `cbt-`, `safeexambrowser`, `seb`, `edu.exam.seb`, `cbtredis` (boleh lebih dari satu; bawaan `UjianOnlinePC exambro`) · mode pengembang bisa dimatikan tanpa buka ulang |
+| Lain-lain | Log di `%LOCALAPPDATA%\UjianOnlinePC\log`: `error.log` (hanya galat & crash, kirim ini ke pengembang bila ada masalah) + log harian `YYYY-MM-DD.log` · tombol **Buka folder log** di Pengaturan → Lanjutan · pemulihan otomatis bila aplikasi mati mendadak · instance tunggal · halaman galat dengan coba-ulang otomatis · User-Agent bisa dipilih: `UjianOnlinePC/<versi>`, `Exambro`, `exambro`, `cbt-`, `safeexambrowser`, `seb`, `edu.exam.seb`, `cbtredis` (boleh lebih dari satu; bawaan `UjianOnlinePC exambro`) · mode pengembang bisa dimatikan tanpa buka ulang |
 
 ## Pemakaian di sekolah
 
