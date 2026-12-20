@@ -58,7 +58,7 @@
 
   /* ---------------------------------------------------------- isi */
   main{flex:1;overflow:auto;padding:10px 36px 20px}
-  .lebar{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+  .lebar{max-width:1200px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
   .banner{display:flex;align-items:center;gap:14px;padding:12px 16px;border-radius:10px;font-size:14px;border:1px solid;background:var(--putih)}
   .banner .isi{flex:1}
   .banner.info{border-color:#BFD2EA;background:#EEF4FB;color:#14365E}
@@ -77,29 +77,30 @@
   .kaki-tahap .dorong{margin-left:auto}
 
   /* tahap 1 — pemeriksaan */
-  .periksa{display:grid;grid-template-columns:300px 1fr}
-  .ringkas{padding:24px 28px;border-right:1px solid var(--garis-2);display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
-  .cakram{width:108px;height:108px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin-bottom:10px;position:relative;background:var(--dinas-3);color:var(--dinas)}
-  .cakram svg{width:46px;height:46px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+  .periksa{display:flex;flex-direction:column}
+  .ringkas{padding:18px 28px;border-bottom:1px solid var(--garis-2);display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:20px}
+  .ringkas .teks{min-width:0}
+  .cakram{width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center;position:relative;background:var(--dinas-3);color:var(--dinas)}
+  .cakram svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
   .cakram.proses::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:4px solid transparent;border-top-color:var(--emas);border-right-color:var(--emas);animation:putar 1s linear infinite}
   .cakram.lulus{background:var(--lulus-l);color:var(--lulus)}
   .cakram.waspada{background:var(--waspada-l);color:var(--waspada)}
   .cakram.gagal{background:var(--gagal-l);color:var(--gagal)}
   @keyframes putar{to{transform:rotate(360deg)}}
   .ringkas h3{margin:0;font-family:var(--papan);font-weight:600;font-size:21px}
-  .ringkas p{margin:0;color:var(--redup);font-size:13.5px;line-height:1.5}
-  .meter{width:100%;margin-top:14px}
+  .ringkas p{margin:2px 0 0;color:var(--redup);font-size:13.5px;line-height:1.5}
+  .meter{width:100%;max-width:520px;margin-top:10px}
   .meter .bar{height:6px;border-radius:9px;background:var(--garis-2);overflow:hidden}
   .meter .bar i{display:block;height:100%;width:0;background:var(--dinas);transition:width .15s}
   .meter small{display:block;margin-top:6px;color:var(--samar);font-size:12px;font-variant-numeric:tabular-nums}
-  .kamera{width:100%;margin-top:16px;border-radius:10px;overflow:hidden;background:#0B1A2D;aspect-ratio:4/3;position:relative}
+  .kamera{width:100%;border-radius:10px;overflow:hidden;background:#0B1A2D;aspect-ratio:4/3;position:relative}
+  .ringkas .kamera{width:150px}
   .kamera video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}
   .kamera span{position:absolute;left:8px;top:8px;font-size:11px;font-family:var(--papan);letter-spacing:1px;background:rgba(0,0,0,.55);color:#fff;padding:2px 8px;border-radius:4px}
   .kamera span::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#E5484D;margin-right:6px;vertical-align:1px}
 
-  .buku{list-style:none;margin:0;padding:4px 28px 8px}
-  .buku li{display:grid;grid-template-columns:28px 1fr auto;gap:14px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--garis)}
-  .buku li:last-child{border-bottom:0}
+  .buku{list-style:none;margin:0;padding:6px 28px 10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));column-gap:36px}
+  .buku li{display:grid;grid-template-columns:28px 1fr auto;gap:12px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--garis)}
   .buku .ik{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--garis-2);color:var(--samar)}
   .buku .ik svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
   .buku b{display:block;font-weight:600;font-size:14.5px}
@@ -238,6 +239,15 @@
   .chip button:hover{background:var(--gagal-l);color:var(--gagal)}
   .tambah-chip{display:flex;gap:8px;padding:8px 0 16px}
   .tambah-chip input{max-width:280px}
+  .pilih-ua{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .pilih-ua::before{content:"Pilih cepat:";font-size:12.5px;color:var(--redup);margin-right:4px}
+  .pilih-ua button{font-family:var(--mono);font-size:12.5px;font-weight:500;padding:5px 10px;border-radius:6px;background:var(--putih);border:1.5px solid var(--garis);color:var(--tinta)}
+  .pilih-ua button:hover{border-color:#9FB4CF}
+  .pilih-ua button.aktif{border-color:var(--lulus);background:var(--lulus-l);color:#134E33}
+  .pratinjau-ua{background:var(--kertas);border:1px solid var(--garis);border-radius:8px;padding:8px 12px}
+  .pratinjau-ua small{display:block;font-size:11.5px;color:var(--samar);margin-bottom:2px}
+  .pratinjau-ua code{font-family:var(--mono);font-size:12px;word-break:break-all;color:var(--tinta)}
+  .saklar small b{display:inline;font-weight:600;color:var(--tinta)}
   .cadangan{display:grid;grid-template-columns:1fr 1fr;gap:16px}
   .cadangan .kotak{padding:20px;display:flex;flex-direction:column;gap:10px;margin:0}
   .cadangan .ik{width:44px;height:44px;border-radius:10px;background:var(--dinas-3);color:var(--dinas);display:flex;align-items:center;justify-content:center}
@@ -257,15 +267,31 @@
   .atur-kaki .status.ubah{color:var(--waspada);font-weight:600}
   .atur-kaki .galat{flex:1}
 
+  @media (max-height:760px){
+    .kepala{padding-top:10px;padding-bottom:10px}.waktu b{font-size:24px}.lencana .perisai,.lencana .perisai svg{width:38px;height:38px}
+    .langkah{padding-top:8px}.lk .no{width:30px;height:30px}
+    .ringkas{padding:12px 24px}.cakram{width:56px;height:56px}.cakram svg{width:26px;height:26px}.ringkas h3{font-size:18px}
+    .buku li{padding:5px 0}.buku small{font-size:12px}
+    .judul-tahap{padding:16px 24px 12px}.tertib li{padding:9px 0}
+  }
   @media (max-width:980px){
     .kepala{grid-template-columns:1fr auto;padding:14px 20px}.waktu{display:none}.plat{grid-column:2}
     main,footer{padding-left:18px;padding-right:18px}
-    .periksa,.masuk{grid-template-columns:1fr}.ringkas{border-right:0;border-bottom:1px solid var(--garis-2)}
+    .masuk{grid-template-columns:1fr}
     .sambung{width:24px}.lk .tx small{display:none}
     .atur-isi{grid-template-columns:1fr}.atur-nav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--garis)}
     .atur-nav button{width:auto;white-space:nowrap}.atur-nav hr{display:none}
     .baris{grid-template-columns:1fr}.pilihan-kamera,.cadangan{grid-template-columns:1fr}
     footer{grid-template-columns:1fr;text-align:center}footer .kanan{justify-content:center}
+  }
+  @media (max-width:640px){
+    .kepala{grid-template-columns:1fr}.plat{grid-column:1;min-width:0}
+    .lk .tx{display:none}.lk.aktif .tx{display:block}.sambung{width:14px}
+    .ringkas{grid-template-columns:auto 1fr}.ringkas .kamera{grid-column:1/-1;width:100%}
+    .buku,.ringkas,.judul-tahap,.kaki-tahap,.tertib,.masuk{padding-left:16px;padding-right:16px}
+    .kaki-tahap{flex-wrap:wrap}.kaki-tahap .dorong{width:100%;margin-left:0}
+    .server-baris,.server-kepala{grid-template-columns:1fr 40px}.server-baris .sNama{grid-column:1/-1}.server-kepala span:first-child{display:none}
+    .atur-halaman{padding:18px 16px 30px}
   }
 </style>
 </head>
@@ -299,9 +325,11 @@
       <div class="periksa">
         <div class="ringkas">
           <div class="cakram proses" id="cakram"></div>
-          <h3 id="rJudul">Memeriksa perangkat…</h3>
-          <p id="rKet">Tunggu sebentar, komputer sedang diperiksa.</p>
-          <div class="meter"><div class="bar"><i id="meter"></i></div><small id="meterTeks">0 dari 0 pemeriksaan</small></div>
+          <div class="teks">
+            <h3 id="rJudul">Memeriksa perangkat…</h3>
+            <p id="rKet">Tunggu sebentar, komputer sedang diperiksa.</p>
+            <div class="meter"><div class="bar"><i id="meter"></i></div><small id="meterTeks">0 dari 0 pemeriksaan</small></div>
+          </div>
           <div class="kamera sembunyi" id="kameraCek"><video id="videoCek" autoplay muted playsinline></video><span>WEBCAM</span></div>
         </div>
         <ul class="buku" id="buku"></ul>
@@ -317,8 +345,8 @@
     <section class="panel tahap" id="tahap2">
       <div class="judul-tahap"><div><h2>Tata tertib ujian</h2><p>Baca seluruh aturan berikut sebelum memulai ujian.</p></div></div>
       <div class="tertib"><ol>
-        <li><div><b>Layar dikunci selama ujian berlangsung.</b><span>Tombol Windows, Alt+Tab, tangkapan layar, dan aplikasi lain tidak dapat dipakai sampai ujian selesai.</span></div></li>
-        <li><div><b>Setiap pelanggaran dicatat.</b><span>Meninggalkan jendela ujian, memasang monitor tambahan, atau membuka aplikasi terlarang dihitung sebagai pelanggaran.</span></div></li>
+        <li><div><b>Layar dikunci selama ujian berlangsung.</b><span id="tataKunci">Tombol Windows, Alt+Tab, tangkapan layar, dan aplikasi lain tidak dapat dipakai sampai ujian selesai.</span></div></li>
+        <li><div><b>Setiap pelanggaran dicatat.</b><span id="tataLanggar">Meninggalkan jendela ujian, memasang monitor tambahan, atau membuka aplikasi terlarang dihitung sebagai pelanggaran.</span></div></li>
         <li><div><b id="tataMaks">Pelanggaran berulang mengunci ujian.</b><span>Ujian yang terkunci hanya bisa dibuka oleh pengawas dengan sandi.</span></div></li>
         <li class="sembunyi" id="tataKamera"><div><b>Webcam menyala sepanjang ujian.</b><span>Wajah Anda harus terlihat kamera. Webcam yang dicabut atau ditutup dicatat sebagai pelanggaran.</span></div></li>
         <li><div><b>Keluar sebelum selesai memerlukan pengawas.</b><span>Bila ada kendala, angkat tangan dan sebutkan nomor komputer di pojok kanan atas.</span></div></li>
@@ -430,8 +458,12 @@
             <div class="angka"><button type="button" data-langkah="-1">−</button><input type="number" data-n="maks_pelanggaran" min="0" max="99"><button type="button" data-langkah="1">+</button></div></div>
         </div>
         <div class="kotak">
+          <h4>Monitor dan tangkapan layar</h4>
+          <label class="saklar"><div><b>Izinkan 2 monitor atau lebih</b><small><b class="nyala">Nyala:</b> ujian tetap bisa dimulai; selama ujian monitor tambahan digelapkan supaya tidak bisa dipakai. <b class="mati">Mati:</b> monitor atau proyektor kedua harus dilepas, dan memasangnya saat ujian dicatat sebagai pelanggaran.</small></div><input type="checkbox" data-bn="tolak_multi_monitor"><span class="rel"></span></label>
+          <label class="saklar"><div><b>Izinkan tangkapan layar (screenshot)</b><small><b class="nyala">Nyala:</b> tombol PrintScreen, Snipping Tool, Lightshot, dan sejenisnya bisa dipakai, dan layar ujian bisa difoto. <b class="mati">Mati:</b> semua cara screenshot diblokir dan layar ujian tampil hitam di hasil tangkapan.</small></div><input type="checkbox" data-b="izinkan_screenshot"><span class="rel"></span></label>
+        </div>
+        <div class="kotak">
           <h4>Komputer yang ditolak</h4>
-          <label class="saklar"><div><b>Tolak monitor tambahan</b><small>Ujian tidak bisa dimulai bila ada monitor atau proyektor kedua. Memasangnya saat ujian dicatat sebagai pelanggaran.</small></div><input type="checkbox" data-b="tolak_multi_monitor"><span class="rel"></span></label>
           <label class="saklar"><div><b>Tolak mesin virtual</b><small>Menolak VirtualBox, VMware, Hyper-V, dan sejenisnya.</small></div><input type="checkbox" data-b="tolak_mesin_virtual"><span class="rel"></span></label>
           <label class="saklar"><div><b>Tolak Remote Desktop</b><small>Menolak aplikasi yang dibuka lewat sesi Remote Desktop.</small></div><input type="checkbox" data-b="tolak_remote_desktop"><span class="rel"></span></label>
         </div>
@@ -525,7 +557,11 @@
         <h3>Lanjutan</h3>
         <p class="ket">Pengaturan teknis. Biarkan bawaan bila tidak yakin.</p>
         <div class="kotak">
-          <div class="baris"><div class="lbl"><b>Penanda aplikasi (User-Agent)</b><small>Ditambahkan ke identitas peramban supaya server ujian bisa mewajibkan siswa memakai aplikasi ini.</small></div><input type="text" data-k="user_agent_tambahan"></div>
+          <div class="baris tumpuk"><div class="lbl"><b>Penanda aplikasi (User-Agent)</b><small>Kata ini ditambahkan ke identitas peramban. Server CBT biasanya hanya mengizinkan peramban yang User-Agent-nya mengandung kata tertentu — pilih sesuai yang diminta server Anda. Boleh lebih dari satu, pisahkan dengan spasi.</small></div>
+            <input type="text" data-k="user_agent_tambahan" id="fUA" placeholder="UjianOnlinePC">
+            <div class="pilih-ua" id="pilihUA"></div>
+            <div class="pratinjau-ua"><small>Hasil User-Agent:</small><code id="pratinjauUA"></code></div>
+          </div>
           <label class="saklar bahaya"><div><b>Mode pengembang</b><small>Mematikan SEMUA penguncian dan menyalakan alat pengembang. Hanya untuk uji coba — jangan pernah dipakai saat ujian.</small></div><input type="checkbox" data-b="mode_pengembang"><span class="rel"></span></label>
         </div>
       </section>
@@ -649,6 +685,12 @@
       if (n !== nomorCek) { berhenti(h.stream); return; }
       if (h.ok) { streamCek = h.stream; $('#videoCek').srcObject = h.stream; }
       kamera = { ok: h.ok, detail: h.detail };
+    } else {
+      // tidak wajib: cukup hitung webcam yang terpasang (tanpa menyalakan kamera)
+      try {
+        const n = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput').length;
+        kamera = { ok: true, detail: n ? `${n} webcam terdeteksi` : 'tidak ada webcam terdeteksi' };
+      } catch (e) { kamera = null; }
     }
     kirim({ aksi: 'cek', kamera, layar });
   };
@@ -762,6 +804,12 @@
     $('#infoVersi').title = `Mesin peramban ${K.mesin}`;
     $('#tataMaks').textContent = K.maks > 0 ? `Setelah ${K.maks} pelanggaran, ujian terkunci.` : 'Pelanggaran dicatat dan dilaporkan ke pengawas.';
     $('#tataKamera').classList.toggle('sembunyi', !K.wajib_webcam);
+    $('#tataKunci').textContent = K.izinkan_ss
+      ? 'Tombol Windows, Alt+Tab, dan aplikasi lain tidak dapat dipakai sampai ujian selesai. Tangkapan layar diizinkan pengawas.'
+      : 'Tombol Windows, Alt+Tab, tangkapan layar, dan aplikasi lain tidak dapat dipakai sampai ujian selesai.';
+    $('#tataLanggar').textContent = K.tolak_monitor
+      ? 'Meninggalkan jendela ujian, memasang monitor tambahan, atau membuka aplikasi terlarang dihitung sebagai pelanggaran.'
+      : 'Meninggalkan jendela ujian atau membuka aplikasi terlarang dihitung sebagai pelanggaran. Monitor tambahan digelapkan selama ujian.';
     const daftar = K.server || [];
     if (pilihan === null || (typeof pilihan === 'number' && pilihan >= daftar.length)) pilihan = daftar.length ? 0 : (K.kunci_server ? null : 'lain');
     if (pilihan === 'lain' && K.kunci_server) pilihan = daftar.length ? 0 : null;
@@ -872,6 +920,7 @@
   const isiForm = (k, sandiDiatur) => {
     $$('[data-k]').forEach((i) => i.value = k[i.dataset.k] ?? '');
     $$('[data-b]').forEach((i) => { if (i.type === 'checkbox') i.checked = !!k[i.dataset.b]; });
+    $$('[data-bn]').forEach((i) => i.checked = !k[i.dataset.bn]);
     $$('[data-l]').forEach((i) => i.value = (k[i.dataset.l] || []).join('\n'));
     $('[data-n="maks_pelanggaran"]').value = k.maks_pelanggaran ?? 3;
     const mode = k.wajib_webcam ? 'wajib' : (k.izinkan_kamera ? 'izinkan' : 'mati');
@@ -887,10 +936,30 @@
     $('#gAtur').textContent = ''; $('#gCadangan').textContent = '';
   };
 
+  // User-Agent: pilihan cepat yang umum dicek server CBT
+  const UA_UMUM = ['UjianOnlinePC', 'Exambro', 'exambro', 'cbt-', 'safeexambrowser', 'seb', 'edu.exam.seb', 'cbtredis'];
+  let versiApp = '';
+  const tokenUA = () => $('#fUA').value.split(/\s+/).filter(Boolean);
+  const gambarUA = () => {
+    const t = tokenUA();
+    $('#pilihUA').innerHTML = UA_UMUM.map((u) => `<button type="button" class="${t.includes(u) ? 'aktif' : ''}" data-ua="${esc(u)}">${esc(u)}</button>`).join('');
+    $$('#pilihUA [data-ua]').forEach((b) => b.onclick = () => {
+      let x = tokenUA();
+      x = x.includes(b.dataset.ua) ? x.filter((y) => y !== b.dataset.ua) : [...x, b.dataset.ua];
+      $('#fUA').value = x.join(' ');
+      gambarUA(); segarkanStatus();
+    });
+    const akhir = t.map((y) => y === 'UjianOnlinePC' ? `UjianOnlinePC/${versiApp}` : y).join(' ');
+    const dasar = navigator.userAgent.replace(/\s*UjianOnlinePC\/\S+/, '').replace(/\s+(Exambro|exambro|cbt-|safeexambrowser|seb|edu\.exam\.seb|cbtredis)(?=\s|$)/g, '');
+    $('#pratinjauUA').textContent = (dasar + (akhir ? ' ' + akhir : '')).trim();
+  };
+  $('#fUA').addEventListener('input', gambarUA);
+
   const kumpulkan = () => {
     const k = {};
     $$('[data-k]').forEach((i) => k[i.dataset.k] = i.value.trim());
     $$('[data-b]').forEach((i) => { if (i.type === 'checkbox') k[i.dataset.b] = i.checked; });
+    $$('[data-bn]').forEach((i) => k[i.dataset.bn] = !i.checked);
     $$('[data-l]').forEach((i) => k[i.dataset.l] = i.value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean));
     k.maks_pelanggaran = Math.max(0, Math.min(99, parseInt($('[data-n="maks_pelanggaran"]').value || '0', 10) || 0));
     const mode = ($('input[name=kamera]:checked') || {}).value || 'mati';
@@ -977,7 +1046,9 @@
         konfigAwal = o.konfig; adaSandiImpor = false; tampilImpor(null);
         $('#ketVersi').textContent = `Versi terpasang: ${o.versi}. Aplikasi memeriksa versi baru setiap kali dibuka.`;
         $('#ketRepo').textContent = o.repo_bawaan ? `Kosongkan untuk memakai repo bawaan (${o.repo_bawaan}).` : 'Isi format pemilik/repo.';
+        versiApp = o.versi;
         isiForm(o.konfig, o.sandi_diatur);
+        gambarUA();
         awal = JSON.stringify(kumpulkan());
         bagianAktif(o.sandi_diatur ? 'sekolah' : 'sandi');
         $('#mAtur').classList.add('buka');
@@ -1001,6 +1072,7 @@
         $('#bImpor').disabled = false;
         if (!o.ok) { if (o.pesan) $('#gCadangan').textContent = o.pesan; break; }
         isiForm(Object.assign({}, konfigAwal, o.konfig), K && K.sandi_diatur);
+        gambarUA();
         adaSandiImpor = !!o.ada_sandi;
         tampilImpor(o);
         if (adaSandiImpor) $('#tandaSandi').classList.add('sembunyi');

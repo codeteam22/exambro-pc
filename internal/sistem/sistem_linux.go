@@ -174,3 +174,49 @@ func Baterai() (ada bool, persen int, mengisi bool) {
 	}
 	return
 }
+
+// Memori total & tersedia (byte) dari /proc/meminfo.
+func Memori() (total, tersedia uint64) {
+	f, err := os.Open("/proc/meminfo")
+	if err != nil {
+		return 0, 0
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		b := strings.Fields(sc.Text())
+		if len(b) < 2 {
+			continue
+		}
+		n, _ := strconv.ParseUint(b[1], 10, 64)
+		switch b[0] {
+		case "MemTotal:":
+			total = n * 1024
+		case "MemAvailable:":
+			tersedia = n * 1024
+		}
+	}
+	return
+}
+
+// RuangKosong ruang disk tersisa (byte).
+func RuangKosong(path string) uint64 {
+	var s syscall.Statfs_t
+	if syscall.Statfs(path, &s) != nil {
+		return 0
+	}
+	return s.Bavail * uint64(s.Bsize)
+}
+
+// NamaProsesor dari /proc/cpuinfo.
+func NamaProsesor() string {
+	data, _ := os.ReadFile("/proc/cpuinfo")
+	for _, l := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(l, "model name") {
+			if _, v, ok := strings.Cut(l, ":"); ok {
+				return strings.Join(strings.Fields(v), " ")
+			}
+		}
+	}
+	return ""
+}

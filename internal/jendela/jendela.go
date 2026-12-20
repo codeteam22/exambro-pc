@@ -24,6 +24,7 @@ type Opsi struct {
 	// AbaikanSertifikat menerima sertifikat HTTPS yang tidak dipercaya.
 	AbaikanSertifikat bool
 	FolderData        string // profil mesin peramban
+	FolderMesin       string // folder WebView2 versi tetap; kosong = Evergreen bawaan Windows
 	SkripAwal         string // JavaScript yang disuntikkan ke setiap halaman
 }
 
@@ -37,7 +38,12 @@ type DialogBerkas struct {
 // OpsiKunci pengaturan penguncian selama ujian.
 type OpsiKunci struct {
 	BlokirSalinTempel bool
-	PantauMonitor     bool
+	PantauMonitor     bool // monitor tambahan = pelanggaran
+	// TutupMonitorLain: monitor tambahan diizinkan tetapi ditutup layar gelap.
+	TutupMonitorLain bool
+	// IzinkanScreenshot: PrintScreen & alat tangkap layar boleh dipakai dan
+	// jendela ujian tidak disembunyikan dari tangkapan layar.
+	IzinkanScreenshot bool
 }
 
 // Penanganan callback dari jendela ke inti aplikasi.

@@ -19,6 +19,7 @@ static int sudah_lapor = 0;
 static int monitor_lapor = 0;
 static guint timer_jaga = 0;
 static int izin_kamera = 0;
+static int izin_ss = 0;
 
 int ex_init(void) { return gtk_init_check(NULL, NULL) ? 1 : 0; }
 
@@ -108,7 +109,8 @@ static gboolean on_tombol(GtkWidget *w, GdkEventKey *e, gpointer u) {
     if (!terkunci) return FALSE;
     guint k = e->keyval;
     GdkModifierType m = e->state & gtk_accelerator_get_default_mod_mask();
-    if (k == GDK_KEY_Super_L || k == GDK_KEY_Super_R || k == GDK_KEY_Print || k == GDK_KEY_Menu) return TRUE;
+    if (k == GDK_KEY_Super_L || k == GDK_KEY_Super_R || k == GDK_KEY_Menu) return TRUE;
+    if (k == GDK_KEY_Print && !izin_ss) return TRUE;
     if ((m & GDK_MOD1_MASK) && (k == GDK_KEY_Tab || k == GDK_KEY_F4 || k == GDK_KEY_Escape || k == GDK_KEY_space)) return TRUE;
     if ((m & GDK_CONTROL_MASK) && (k == GDK_KEY_p || k == GDK_KEY_s || k == GDK_KEY_u || k == GDK_KEY_o)) return TRUE;
     if (k == GDK_KEY_F12 || k == GDK_KEY_F11) return TRUE;
@@ -176,7 +178,7 @@ void ex_buat(const char *judul, const char *ua_tambahan, int devtools, int zoom,
 void ex_jalankan(void) { gtk_main(); }
 
 static gboolean keluar_idle(gpointer d) {
-    ex_kunci(0);
+    ex_kunci(0, 0);
     if (jendela) gtk_widget_destroy(jendela);
     jendela = NULL;
     gtk_main_quit();
@@ -248,9 +250,10 @@ static gboolean jaga(gpointer u) {
     return G_SOURCE_CONTINUE;
 }
 
-void ex_kunci(int aktif) {
+void ex_kunci(int aktif, int izinkan_ss) {
     if (!jendela) return;
     terkunci = aktif;
+    izin_ss = izinkan_ss;
     gtk_window_set_keep_above(GTK_WINDOW(jendela), aktif);
     if (aktif) {
         gtk_window_fullscreen(GTK_WINDOW(jendela));

@@ -55,6 +55,7 @@ type Aplikasi struct {
 	galatK     string
 	basis      string // http://127.0.0.1:port
 	versiMesin string
+	mesinTetap bool // WebView2 versi tetap dari folder "runtime"
 	namaOS     string
 
 	modeUjian     bool
@@ -132,16 +133,32 @@ func Jalankan() int {
 		log.Printf("pengaturan sistem dari sesi sebelumnya yang terhenti mendadak telah dipulihkan")
 	}
 
-	versiMesin, err := jendela.Prasyarat()
+	folderMesin := jendela.FolderMesinTetap()
+	versiMesin, err := jendela.Prasyarat(folderMesin)
+	if err != nil && folderMesin == "" && runtime.GOOS == "windows" {
+		log.Printf("prasyarat: %v", err)
+		if !sistem.Tanya("Ujian Online", err.Error()+".\n\nPasang otomatis sekarang? Butuh internet, sekitar 1–3 menit. "+
+			"Setelah terpasang, mesin peramban diperbarui otomatis oleh Microsoft.") {
+			return 1
+		}
+		sistem.Pesan("Ujian Online", "Mesin peramban sedang dipasang di latar belakang.\nTekan OK lalu tunggu; aplikasi terbuka sendiri setelah selesai.", false)
+		if e := jendela.PasangMesin(context.Background()); e != nil {
+			log.Printf("pasang mesin: %v", e)
+		}
+		versiMesin, err = jendela.Prasyarat("")
+	}
 	if err != nil {
 		log.Printf("prasyarat: %v", err)
-		if sistem.Tanya("Ujian Online", err.Error()+".\n\nUnduh dan pasang sekarang?") {
+		if sistem.Tanya("Ujian Online", err.Error()+".\n\nBuka halaman unduhan sekarang?") {
 			sistem.BukaTautan(jendela.TautanPrasyarat)
 		}
 		return 1
 	}
+	if folderMesin != "" {
+		log.Printf("mesin peramban versi tetap dari %s (%s)", folderMesin, versiMesin)
+	}
 
-	a := &Aplikasi{versiMesin: versiMesin, namaOS: sistem.NamaOS()}
+	a := &Aplikasi{versiMesin: versiMesin, namaOS: sistem.NamaOS(), mesinTetap: folderMesin != ""}
 	for _, arg := range os.Args[1:] {
 		if v, ok := strings.CutPrefix(arg, "--mulai="); ok {
 			a.mulaiOtomatis = v
@@ -172,6 +189,7 @@ func Jalankan() int {
 		AsalAman:          asalHTTP(a.k.Server),
 		AbaikanSertifikat: a.k.AbaikanSertifikat,
 		FolderData:        filepath.Join(dataDir, "peramban"),
+		FolderMesin:       folderMesin,
 		SkripAwal: aset.SkripSuntik(map[string]string{
 			"BASIS": q(a.basis), "VERSI": q(versi.Versi), "PLATFORM": q(runtime.GOOS), "NAMA": q(a.k.NamaAplikasi),
 		}),
@@ -208,12 +226,17 @@ func asalHTTP(daftar []konfig.Server) []string {
 	return hasil
 }
 
+// uaTambahan: kata-kata penanda User-Agent dipisah spasi (misal
+// "UjianOnlinePC exambro cbt-"); "UjianOnlinePC" diberi nomor versi.
 func uaTambahan(s string) string {
-	s = strings.TrimSpace(s)
-	if s == "" || strings.Contains(s, "/") {
-		return s
+	var hasil []string
+	for _, t := range strings.Fields(s) {
+		if t == "UjianOnlinePC" {
+			t += "/" + versi.Versi
+		}
+		hasil = append(hasil, t)
 	}
-	return s + "/" + versi.Versi
+	return strings.Join(hasil, " ")
 }
 
 func folderData() string {
@@ -342,7 +365,7 @@ func (a *Aplikasi) terimaPesan(sumber, isi string) {
 		}
 	case "tutup_terlarang":
 		if bolehBeranda {
-			daftar := a.k.Salin().AplikasiTerlarang
+			daftar := a.k.Salin().DaftarTerlarang()
 			go func() {
 				_, gagal := sistem.TutupTerlarang(daftar)
 				time.Sleep(400 * time.Millisecond)
@@ -462,6 +485,8 @@ func (a *Aplikasi) kirimKeadaan() {
 		"status_konfig":   a.statusK,
 		"galat_konfig":    a.galatK,
 		"mode_pengembang": k.ModePengembang,
+		"tolak_monitor":   k.TolakMultiMonitor,
+		"izinkan_ss":      k.IzinkanScreenshot,
 		"maks":            k.MaksPelanggaran,
 		"wajib_webcam":    k.WajibWebcam,
 		"izinkan_kamera":  k.IzinkanKamera,
@@ -509,16 +534,50 @@ type hasilCek struct {
 	BolehMulai bool      `json:"boleh_mulai"`
 }
 
-// infoUji hasil uji dari halaman beranda (kamera & layar diuji JavaScript).
+// infoUji data untuk pemeriksaan: hasil uji halaman beranda (webcam &
+// layar diuji JavaScript) + keadaan aplikasi. Aman dibawa ke goroutine.
 type infoUji struct {
-	kamera *statusKamera
-	layar  *ukuranLayar
+	kamera     *statusKamera
+	layar      *ukuranLayar
+	monitor    int
+	versiMesin string
+	mesinTetap bool
+	namaOS     string
+	dataDir    string
+	klien      klienServer
 }
 
-func (a *Aplikasi) infoUji() infoUji { return infoUji{a.kamera, a.layar} }
+func (a *Aplikasi) infoUji() infoUji {
+	return infoUji{a.kamera, a.layar, a.j.JumlahMonitor(), a.versiMesin, a.mesinTetap, a.namaOS, folderData(), a.klien()}
+}
+
+func ukuranGB(b uint64) string {
+	if b >= 10<<30 {
+		return fmt.Sprintf("%.0f GB", float64(b)/(1<<30))
+	}
+	return fmt.Sprintf("%.1f GB", float64(b)/(1<<30))
+}
+
+// jamServer membandingkan jam komputer dengan header Date server ujian.
+func jamServer(k *konfig.Konfig, kl klienServer) (selisih time.Duration, ok bool) {
+	if len(k.Server) == 0 {
+		return 0, false
+	}
+	res, err := kl.get(k.Server[0].URL, 4*time.Second)
+	if err != nil {
+		return 0, false
+	}
+	res.Body.Close()
+	t, err := http.ParseTime(res.Header.Get("Date"))
+	if err != nil {
+		return 0, false
+	}
+	return time.Since(t), true
+}
 
 // hitungPemeriksaan aman dijalankan di goroutine (k = salinan).
-func hitungPemeriksaan(k *konfig.Konfig, monitor int, versiMesin, namaOS string, uji infoUji) hasilCek {
+func hitungPemeriksaan(k *konfig.Konfig, uji infoUji) hasilCek {
+	monitor, versiMesin, namaOS := uji.monitor, uji.versiMesin, uji.namaOS
 	h := hasilCek{Jenis: "pemeriksaan"}
 	tambah := func(kode, judul, status, detail string) {
 		h.Item = append(h.Item, itemCek{kode, judul, status, detail})
@@ -531,7 +590,33 @@ func hitungPemeriksaan(k *konfig.Konfig, monitor int, versiMesin, namaOS string,
 	}
 
 	tambah("os", "Sistem operasi", "ok", namaOS)
-	tambah("mesin", "Mesin peramban", "ok", mesinLabel()+" "+versiMesin)
+	tambah("mesin", "Mesin peramban", "ok", mesinLabel(uji.mesinTetap, versiMesin))
+
+	if nama := sistem.NamaProsesor(); nama != "" {
+		tambah("cpu", "Prosesor", "ok", fmt.Sprintf("%s · %d inti", nama, runtime.NumCPU()))
+	} else {
+		tambah("cpu", "Prosesor", "ok", fmt.Sprintf("%d inti", runtime.NumCPU()))
+	}
+
+	if total, sisa := sistem.Memori(); total > 0 {
+		d := fmt.Sprintf("%s terpasang, %s tersedia", ukuranGB(total), ukuranGB(sisa))
+		switch {
+		case sisa < 700<<20:
+			tambah("memori", "Memori (RAM)", "peringatan", d+" — tutup aplikasi lain agar ujian tidak lambat")
+		case total < 3<<30:
+			tambah("memori", "Memori (RAM)", "peringatan", d+" — RAM kecil, ujian bisa terasa lambat")
+		default:
+			tambah("memori", "Memori (RAM)", "ok", d)
+		}
+	}
+
+	if bebas := sistem.RuangKosong(uji.dataDir); bebas > 0 {
+		if bebas < 1<<30 {
+			tambah("disk", "Penyimpanan", "peringatan", ukuranGB(bebas)+" tersisa — kosongkan ruang disk (minimal 1 GB)")
+		} else {
+			tambah("disk", "Penyimpanan", "ok", ukuranGB(bebas)+" tersisa")
+		}
+	}
 
 	if ip, _ := sistem.Jaringan(); ip != "" {
 		tambah("jaringan", "Jaringan", "ok", "Terhubung — alamat IP "+ip)
@@ -539,18 +624,29 @@ func hitungPemeriksaan(k *konfig.Konfig, monitor int, versiMesin, namaOS string,
 		tambah("jaringan", "Jaringan", "peringatan", "Tidak terhubung ke jaringan. Periksa kabel LAN atau Wi-Fi.")
 	}
 
-	if l := uji.layar; l != nil && l.Lebar > 0 {
-		ukuran := fmt.Sprintf("%d × %d piksel", l.Lebar, l.Tinggi)
-		if l.Lebar < 1024 || l.Tinggi < 700 {
-			tambah("layar", "Resolusi layar", "peringatan", ukuran+" — terlalu kecil, soal bisa terpotong (minimal 1024 × 700)")
+	if selisih, ok := jamServer(k, uji.klien); ok {
+		menit := int(selisih.Abs().Minutes())
+		if menit >= 3 {
+			arah := "lebih cepat"
+			if selisih < 0 {
+				arah = "lebih lambat"
+			}
+			tambah("jam", "Jam komputer", "peringatan", fmt.Sprintf("%d menit %s dari server ujian — cocokkan jam & tanggal Windows", menit, arah))
 		} else {
-			tambah("layar", "Resolusi layar", "ok", ukuran)
+			tambah("jam", "Jam komputer", "ok", "Sesuai dengan jam server ujian")
 		}
 	}
 
-	if monitor > 1 {
-		tambah("monitor", "Monitor", tingkat(k.TolakMultiMonitor), fmt.Sprintf("%d monitor terdeteksi — lepaskan monitor/proyektor tambahan", monitor))
-	} else {
+	if l := uji.layar; l != nil && l.Lebar > 0 {
+		tambah("layar", "Resolusi layar", "ok", fmt.Sprintf("%d × %d piksel", l.Lebar, l.Tinggi))
+	}
+
+	switch {
+	case monitor > 1 && !k.TolakMultiMonitor:
+		tambah("monitor", "Monitor", "ok", fmt.Sprintf("%d monitor — diizinkan pengawas; layar tambahan digelapkan selama ujian", monitor))
+	case monitor > 1:
+		tambah("monitor", "Monitor", "gagal", fmt.Sprintf("%d monitor terdeteksi — lepaskan monitor/proyektor tambahan", monitor))
+	default:
 		tambah("monitor", "Monitor", "ok", "1 monitor")
 	}
 
@@ -567,15 +663,19 @@ func hitungPemeriksaan(k *konfig.Konfig, monitor int, versiMesin, namaOS string,
 		tambah("baterai", "Daya", "ok", "Listrik langsung (tanpa baterai)")
 	}
 
-	if k.WajibWebcam {
-		switch {
-		case uji.kamera == nil:
-			tambah("kamera", "Webcam", "gagal", "Belum diperiksa")
-		case uji.kamera.OK:
-			tambah("kamera", "Webcam", "ok", uji.kamera.Detail)
-		default:
-			tambah("kamera", "Webcam", "gagal", uji.kamera.Detail)
+	switch {
+	case !k.WajibWebcam:
+		d := "Tidak diwajibkan pengawas"
+		if uji.kamera != nil && uji.kamera.Detail != "" {
+			d += " — " + uji.kamera.Detail
 		}
+		tambah("kamera", "Webcam", "ok", d)
+	case uji.kamera == nil:
+		tambah("kamera", "Webcam", "gagal", "Wajib — belum diperiksa")
+	case uji.kamera.OK:
+		tambah("kamera", "Webcam", "ok", "Wajib — "+uji.kamera.Detail)
+	default:
+		tambah("kamera", "Webcam", "gagal", "Wajib — "+uji.kamera.Detail)
 	}
 
 	if sistem.SesiRemote() {
@@ -599,7 +699,7 @@ func hitungPemeriksaan(k *konfig.Konfig, monitor int, versiMesin, namaOS string,
 	}
 
 	var nama []string
-	for _, p := range sistem.CariTerlarang(k.AplikasiTerlarang) {
+	for _, p := range sistem.CariTerlarang(k.DaftarTerlarang()) {
 		if !slices.Contains(nama, p.Nama) {
 			nama = append(nama, p.Nama)
 		}
@@ -608,15 +708,21 @@ func hitungPemeriksaan(k *konfig.Konfig, monitor int, versiMesin, namaOS string,
 	switch {
 	case len(nama) == 0:
 		tambah("aplikasi", "Aplikasi terlarang", "ok", "Tidak ada yang berjalan")
+	case k.ModePengembang:
+		tambah("aplikasi", "Aplikasi terlarang", "peringatan", "Berjalan (tidak ditutup karena mode pengembang): "+strings.Join(nama, ", "))
 	case k.TutupAplikasiTerlarang:
 		tambah("aplikasi", "Aplikasi terlarang", "peringatan", "Akan ditutup otomatis saat ujian dimulai: "+strings.Join(nama, ", "))
 	default:
 		tambah("aplikasi", "Aplikasi terlarang", "gagal", "Tutup dulu: "+strings.Join(nama, ", "))
 	}
 
+	if k.IzinkanScreenshot {
+		tambah("ss", "Tangkapan layar", "ok", "Diizinkan pengawas — PrintScreen & Snipping Tool dapat dipakai")
+	}
+
 	switch {
 	case k.ModePengembang:
-		tambah("mode", "Mode pengembang", "peringatan", "Penguncian sistem dimatikan")
+		tambah("mode", "Mode pengembang", "peringatan", "Penguncian & penutupan aplikasi dimatikan")
 	case !k.SandiDiatur():
 		tambah("sandi", "Sandi pengawas", "gagal", "Belum dibuat — buka Pengaturan")
 	}
@@ -630,17 +736,20 @@ func hitungPemeriksaan(k *konfig.Konfig, monitor int, versiMesin, namaOS string,
 	return h
 }
 
-func mesinLabel() string {
-	if runtime.GOOS == "windows" {
-		return "Edge WebView2"
+func mesinLabel(tetap bool, v string) string {
+	switch {
+	case runtime.GOOS != "windows":
+		return "WebKitGTK " + v + " · diperbarui lewat pembaruan sistem"
+	case tetap:
+		return "Chromium (WebView2 versi tetap) " + v + " · dari folder runtime"
 	}
-	return "WebKitGTK"
+	return "Chromium (Microsoft Edge WebView2) " + v + " · diperbarui otomatis oleh Microsoft"
 }
 
 func (a *Aplikasi) kirimPemeriksaan() {
-	k, mon, uji := a.k.Salin(), a.j.JumlahMonitor(), a.infoUji()
+	k, uji := a.k.Salin(), a.infoUji()
 	go func() {
-		h := hitungPemeriksaan(k, mon, a.versiMesin, a.namaOS, uji)
+		h := hitungPemeriksaan(k, uji)
 		a.j.Kirim(func() {
 			if !a.modeUjian {
 				a.kirim(h)
@@ -689,12 +798,17 @@ func (a *Aplikasi) mulaiDengan(raw, u string) {
 		return
 	}
 	k := a.k.Salin()
-	if k.TutupAplikasiTerlarang {
-		if _, g := sistem.TutupTerlarang(k.AplikasiTerlarang); len(g) > 0 {
+	if k.TutupAplikasiTerlarang && !k.ModePengembang {
+		if _, g := sistem.TutupTerlarang(k.DaftarTerlarang()); len(g) > 0 {
 			time.Sleep(300 * time.Millisecond)
 		}
 	}
-	cek := hitungPemeriksaan(k, a.j.JumlahMonitor(), a.versiMesin, a.namaOS, a.infoUji())
+	// Jam server tidak dicek ulang di sini (jaringan) — cukup di pemeriksaan.
+	uji := a.infoUji()
+	uji.klien = klienServer{}
+	kCek := k.Salin()
+	kCek.Server = nil
+	cek := hitungPemeriksaan(kCek, uji)
 	if !cek.BolehMulai {
 		var alasan []string
 		for _, it := range cek.Item {
@@ -710,6 +824,8 @@ func (a *Aplikasi) mulaiDengan(raw, u string) {
 		if err := a.j.AktifkanKunci(jendela.OpsiKunci{
 			BlokirSalinTempel: k.BlokirSalinTempel,
 			PantauMonitor:     k.TolakMultiMonitor,
+			TutupMonitorLain:  !k.TolakMultiMonitor,
+			IzinkanScreenshot: k.IzinkanScreenshot,
 		}); err != nil {
 			log.Printf("aktifkan kunci: %v", err)
 			gagal("Gagal mengunci sistem: "+err.Error(), nil)
@@ -725,7 +841,9 @@ func (a *Aplikasi) mulaiDengan(raw, u string) {
 	}
 	a.pelanggaran, a.totalLanggar, a.terkunci = 0, 0, false
 	a.appDilapor = map[string]bool{}
-	a.mulaiPantau(k)
+	if !k.ModePengembang {
+		a.mulaiPantau(k)
+	}
 	log.Printf("ujian dimulai: %s (kunci=%v)", u, !k.ModePengembang)
 	a.j.Navigasi(u)
 }
@@ -737,7 +855,7 @@ func (a *Aplikasi) mulaiPantau(k *konfig.Konfig) {
 	}
 	henti := make(chan struct{})
 	a.hentiPantau = henti
-	daftar, tutup := k.AplikasiTerlarang, k.TutupAplikasiTerlarang
+	daftar, tutup := k.DaftarTerlarang(), k.TutupAplikasiTerlarang
 	go func() {
 		t := time.NewTicker(2 * time.Second)
 		defer t.Stop()

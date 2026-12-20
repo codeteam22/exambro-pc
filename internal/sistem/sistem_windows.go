@@ -214,3 +214,44 @@ func Baterai() (ada bool, persen int, mengisi bool) {
 	}
 	return true, int(s.BatteryLifePercent), s.ACLineStatus == 1
 }
+
+var procGlobalMemoryStatusEx = windows.NewLazySystemDLL("kernel32.dll").NewProc("GlobalMemoryStatusEx")
+
+// Memori total & tersedia (byte).
+func Memori() (total, tersedia uint64) {
+	var m struct {
+		Length, MemoryLoad                     uint32
+		TotalPhys, AvailPhys                   uint64
+		TotalPageFile, AvailPageFile           uint64
+		TotalVirtual, AvailVirtual, AvailExtra uint64
+	}
+	m.Length = uint32(unsafe.Sizeof(m))
+	if r, _, _ := procGlobalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&m))); r == 0 {
+		return 0, 0
+	}
+	return m.TotalPhys, m.AvailPhys
+}
+
+// RuangKosong ruang disk tersisa (byte) pada drive tempat path berada.
+func RuangKosong(path string) uint64 {
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return 0
+	}
+	var bebas, total, totalBebas uint64
+	if windows.GetDiskFreeSpaceEx(p, &bebas, &total, &totalBebas) != nil {
+		return 0
+	}
+	return bebas
+}
+
+// NamaProsesor dari registry.
+func NamaProsesor() string {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `HARDWARE\DESCRIPTION\System\CentralProcessor\0`, registry.QUERY_VALUE)
+	if err != nil {
+		return ""
+	}
+	defer k.Close()
+	s, _, _ := k.GetStringValue("ProcessorNameString")
+	return strings.Join(strings.Fields(s), " ")
+}

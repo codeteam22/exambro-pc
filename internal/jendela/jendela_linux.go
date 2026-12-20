@@ -33,7 +33,7 @@ var aktif *Jendela
 const TautanPrasyarat = "https://webkitgtk.org/"
 
 // Prasyarat memastikan tampilan grafis & WebKitGTK tersedia.
-func Prasyarat() (string, error) {
+func Prasyarat(folder string) (string, error) {
 	if C.ex_init() == 0 {
 		return "", errors.New("Tidak ada tampilan grafis (DISPLAY/WAYLAND_DISPLAY). Jalankan dari sesi desktop.\nBila pustaka belum ada: sudo apt install libwebkit2gtk-4.1-0")
 	}
@@ -107,14 +107,14 @@ func (j *Jendela) Kirim(fn func()) {
 // AktifkanKunci: layar penuh, selalu di atas, tangkap keyboard, jaga fokus.
 func (j *Jendela) AktifkanKunci(o OpsiKunci) error {
 	j.terkunci = true
-	C.ex_kunci(1)
+	C.ex_kunci(1, cbool(o.IzinkanScreenshot))
 	return nil
 }
 
 // NonaktifkanKunci melepas penguncian.
 func (j *Jendela) NonaktifkanKunci() {
 	j.terkunci = false
-	C.ex_kunci(0)
+	C.ex_kunci(0, 0)
 }
 
 // Terkunci menandakan penguncian aktif.

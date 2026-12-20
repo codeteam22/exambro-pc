@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"unsafe"
 
@@ -106,6 +107,14 @@ type penguncian struct {
 	sudahLapor    bool // pelanggaran fokus saat ini sudah dicatat
 	monitorLapor  bool
 	tik           int
+	tirai         []uintptr // penutup monitor tambahan
+}
+
+// alatScreenshot: jendela alat tangkap layar bawaan Windows yang boleh
+// mengambil fokus sebentar bila screenshot diizinkan pengawas.
+var alatScreenshot = map[string]bool{
+	"snippingtool": true, "screenclippinghost": true, "screensketch": true,
+	"lightshot": true, "sharex": true, "greenshot": true,
 }
 
 var (
@@ -224,13 +233,18 @@ func (k *penguncian) aktifkan(o OpsiKunci) error {
 	k.hook, _, _ = pSetWindowsHookExW.Call(whKeyboardLL, hookCB, hInst, 0)
 	kunciAktif = k
 
-	// 4. selalu di atas + anti tangkap layar.
+	// 4. selalu di atas + anti tangkap layar (kecuali diizinkan pengawas).
 	hwnd := k.j.hwnd
-	if r, _, _ := pSetWindowDisplayAffinity.Call(hwnd, wdaExcludeFromCapture); r == 0 {
-		pSetWindowDisplayAffinity.Call(hwnd, wdaMonitor) // Windows 10 lama
+	if !o.IzinkanScreenshot {
+		if r, _, _ := pSetWindowDisplayAffinity.Call(hwnd, wdaExcludeFromCapture); r == 0 {
+			pSetWindowDisplayAffinity.Call(hwnd, wdaMonitor) // Windows 10 lama
+		}
 	}
 	k.aktif = true
 	k.j.pasLayar()
+	if o.TutupMonitorLain {
+		k.pasangTirai()
+	}
 	bersihkanClipboard(hwnd)
 
 	// 5. penjaga fokus.
@@ -252,6 +266,7 @@ func (k *penguncian) nonaktifkan() {
 		k.hook = 0
 	}
 	kunciAktif = nil
+	k.lepasTirai()
 	pSetWindowDisplayAffinity.Call(hwnd, wdaNone)
 	pSetWindowPos.Call(hwnd, hwndNoTopmost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
 	if k.catat != nil {
@@ -269,6 +284,9 @@ func (k *penguncian) jaga() {
 	}
 	k.tik++
 	fg, _, _ := pGetForegroundWindow.Call()
+	if k.opsi.IzinkanScreenshot && fg != 0 && alatScreenshot[strings.TrimSuffix(strings.ToLower(namaProsesJendela(fg)), ".exe")] {
+		return // alat tangkap layar sedang dipakai, biarkan sampai selesai
+	}
 	if k.milikSendiri(fg) {
 		k.lepasBerturut = 0
 		k.sudahLapor = false
@@ -360,8 +378,10 @@ func blokir(kb *kbdllhook, o OpsiKunci) bool {
 	vk := kb.VkCode
 	alt := kb.Flags&llkhfAltDown != 0
 	switch vk {
-	case vkLWin, vkRWin, vkApps, vkSnapshot, vkSleep:
+	case vkLWin, vkRWin, vkApps, vkSleep:
 		return true
+	case vkSnapshot:
+		return !o.IzinkanScreenshot
 	}
 	if vk >= 0xA6 && vk <= 0xB7 { // tombol peramban, media, peluncur aplikasi
 		return true

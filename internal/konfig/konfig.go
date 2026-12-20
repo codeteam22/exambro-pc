@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -67,6 +68,9 @@ type Konfig struct {
 	// berfungsi, pratinjau kamera tampil selama ujian, dan kamera yang
 	// dicabut/diblokir dicatat sebagai pelanggaran. Mengaktifkan IzinkanKamera.
 	WajibWebcam bool `json:"wajib_webcam"`
+	// IzinkanScreenshot: PrintScreen & alat tangkap layar (Snipping Tool,
+	// Lightshot, ...) boleh dipakai selama ujian dan tidak ditutup paksa.
+	IzinkanScreenshot bool `json:"izinkan_screenshot"`
 	// AbaikanSertifikat: terima sertifikat HTTPS buatan sendiri (self-signed),
 	// misal server CBT di jaringan lokal sekolah.
 	AbaikanSertifikat bool `json:"abaikan_sertifikat"`
@@ -121,6 +125,28 @@ var AplikasiTerlarangBawaan = []string{
 	"taskmgr", "processhacker", "procexp", "procexp64", "systeminformer",
 	// asisten AI / overlay
 	"chatgpt", "cluely",
+}
+
+// AlatScreenshot alat tangkap layar yang dibebaskan dari daftar aplikasi
+// terlarang bila IzinkanScreenshot aktif (perekam video tetap dilarang).
+var AlatScreenshot = []string{
+	"snippingtool", "screenclippinghost", "screensketch", "lightshot",
+	"greenshot", "sharex", "flameshot", "spectacle",
+}
+
+// DaftarTerlarang aplikasi terlarang yang berlaku (alat screenshot
+// dikecualikan bila screenshot diizinkan).
+func (k *Konfig) DaftarTerlarang() []string {
+	if !k.IzinkanScreenshot {
+		return k.AplikasiTerlarang
+	}
+	var hasil []string
+	for _, a := range k.AplikasiTerlarang {
+		if !slices.Contains(AlatScreenshot, strings.TrimSuffix(strings.ToLower(strings.TrimSpace(a)), ".exe")) {
+			hasil = append(hasil, a)
+		}
+	}
+	return hasil
 }
 
 // Bawaan mengembalikan konfigurasi awal.

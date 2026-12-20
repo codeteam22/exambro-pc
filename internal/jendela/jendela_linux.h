@@ -10,7 +10,7 @@ void ex_keluar(void);
 void ex_navigasi(const char *uri);
 void ex_eval(const char *js);
 void ex_kirim(uintptr_t id);
-void ex_kunci(int aktif);
+void ex_kunci(int aktif, int izinkan_ss);
 void ex_fokus(void);
 int  ex_jumlah_monitor(void);
 void ex_bersihkan_clipboard(void);

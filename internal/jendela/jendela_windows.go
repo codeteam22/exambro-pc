@@ -33,12 +33,16 @@ type Jendela struct {
 
 var aktif *Jendela
 
-// Prasyarat memastikan Microsoft Edge WebView2 Runtime terpasang.
-// Mengembalikan versi mesin.
-func Prasyarat() (string, error) {
-	v, err := webviewloader.GetAvailableCoreWebView2BrowserVersionString("")
+// Prasyarat memastikan mesin peramban Chromium (Microsoft Edge WebView2)
+// tersedia: dari folder versi tetap bila folder tidak kosong, selain itu
+// Evergreen Runtime yang terpasang di Windows. Mengembalikan versi mesin.
+func Prasyarat(folder string) (string, error) {
+	v, err := webviewloader.GetAvailableCoreWebView2BrowserVersionString(folder)
 	if err != nil || v == "" {
-		return "", errors.New("Microsoft Edge WebView2 Runtime belum terpasang")
+		if folder != "" {
+			return "", fmt.Errorf("mesin peramban di folder %s tidak dapat dipakai (periksa versi 64/32-bit)", folder)
+		}
+		return "", errors.New("Mesin peramban Microsoft Edge WebView2 (Chromium) belum terpasang")
 	}
 	return v, nil
 }
@@ -118,6 +122,7 @@ func (j *Jendela) pasangPeramban() error {
 	cr := edge.NewChromium()
 	j.cr = cr
 	cr.DataPath = j.opsi.FolderData
+	cr.BrowserPath = j.opsi.FolderMesin
 	cr.Debug = j.opsi.DevTools
 	cr.AdditionalBrowserArgs = []string{
 		"--autoplay-policy=no-user-gesture-required", // soal listening
@@ -357,4 +362,7 @@ func (j *Jendela) pasLayar() {
 	}
 	pSetWindowPos.Call(j.hwnd, sisip, uintptr(k.Left), uintptr(k.Top),
 		uintptr(k.Right-k.Left), uintptr(k.Bottom-k.Top), swpShowWindow|swpFrameChanged)
+	if j.kunci.aktif && j.kunci.opsi.TutupMonitorLain {
+		j.kunci.pasangTirai() // monitor dicabut/dipasang saat ujian
+	}
 }

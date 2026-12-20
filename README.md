@@ -12,18 +12,20 @@ pelanggaran dicatat; aplikasi memperbarui dirinya sendiri dari **rilis GitHub pu
 
 | Kelompok | Fitur |
 |---|---|
-| Alur siswa | 3 tahap seperti ujian berbasis komputer pemerintah: **1. Pemeriksaan perangkat** (OS, jaringan, resolusi layar, monitor, daya/baterai, webcam, remote desktop, mesin virtual, hak akses, aplikasi terlarang) → **2. Tata tertib** (wajib disetujui) → **3. Masuk ujian** (pilih server + tes koneksi). Nomor komputer & IP tampil di pojok kanan atas |
+| Alur siswa | 3 tahap seperti ujian berbasis komputer pemerintah: **1. Pemeriksaan perangkat** (OS, mesin peramban, prosesor, RAM, ruang disk, jaringan, jam komputer vs jam server, resolusi layar, monitor, daya/baterai, webcam, remote desktop, mesin virtual, hak akses, aplikasi terlarang) → **2. Tata tertib** (wajib disetujui) → **3. Masuk ujian** (pilih server + tes koneksi). Nomor komputer & IP tampil di pojok kanan atas |
 | Server | `https://` maupun `http://`; alamat tanpa awalan dicoba HTTPS dulu lalu HTTP · opsi terima sertifikat HTTPS buatan sendiri (server LAN self-signed) |
 | Webcam | Mati / Izinkan (web ujian boleh pakai kamera & mikrofon) / **Wajib (pengawasan)**: webcam diperiksa sebelum ujian, video tampil di pojok layar selama ujian, webcam dicabut atau lensa ditutup → pelanggaran |
+| Monitor & layar | Ukuran layar bebas (tampilan responsif, tidak ada batas resolusi) · **Izinkan 2 monitor atau lebih**: monitor tambahan digelapkan selama ujian · bila mati (bawaan), monitor kedua wajib dilepas dan memasangnya saat ujian = pelanggaran |
+| Tangkapan layar | **Izinkan tangkapan layar** bisa dinyalakan/dimatikan pengawas: Mati (bawaan) = PrintScreen diblokir, alat screenshot ditutup, layar ujian hitam di rekaman · Nyala = PrintScreen, Snipping Tool, Lightshot dsb. boleh dipakai |
 | Cadangan pengaturan | Ekspor semua pengaturan ke berkas `.json` dan impor kembali (di PC lain, atau setelah pasang ulang) |
-| Penguncian (Windows) | Layar penuh & selalu di atas · blokir tombol Windows, Alt+Tab, Alt+F4, Alt+Esc, Ctrl+Esc, Ctrl+Shift+Esc, PrintScreen, tombol media · **jendela tidak bisa di-screenshot/direkam** (`WDA_EXCLUDEFROMCAPTURE`) · penjaga fokus (jendela lain langsung direbut kembali) · pintasan Sticky/Filter/Toggle Keys dimatikan · clipboard dikosongkan · opsional blokir salin-tempel |
+| Penguncian (Windows) | Layar penuh & selalu di atas · blokir tombol Windows, Alt+Tab, Alt+F4, Alt+Esc, Ctrl+Esc, Ctrl+Shift+Esc, PrintScreen (kecuali tangkapan layar diizinkan), tombol media · **jendela tidak bisa di-screenshot/direkam** (`WDA_EXCLUDEFROMCAPTURE`, kecuali diizinkan) · penjaga fokus (jendela lain langsung direbut kembali) · pintasan Sticky/Filter/Toggle Keys dimatikan · clipboard dikosongkan · opsional blokir salin-tempel |
 | Penguncian (Windows + admin) | Task Manager, Kunci layar, Ganti sandi, Keluar akun di layar **Ctrl+Alt+Del** dimatikan (kebijakan HKCU) |
 | Peramban | Hanya domain server (+ subdomain) & domain tambahan · tidak ada jendela popup kedua · unduhan diblokir · klik kanan, DevTools, Ctrl+P/F/U/S dimatikan · skema `file:`, `ms-settings:`, `mailto:` dll. diblokir · cookie sesi siswa sebelumnya dihapus saat dibuka |
 | Pelanggaran | Pindah jendela, monitor tambahan, aplikasi terlarang dibuka → dicatat + notifikasi; setelah *N* pelanggaran layar dikunci, butuh **sandi pengawas** |
 | Aplikasi terlarang | AnyDesk, TeamViewer, OBS, Bandicam, ShareX, Snipping Tool, Discord, Zoom, WhatsApp, Telegram, Task Manager, ChatGPT, dll. → ditutup paksa (daftar bisa diubah) |
 | Pengawas | Sandi PBKDF2 · batas 5x salah lalu jeda 60 dtk · menu Pengaturan di beranda |
 | Pembaruan | Dari GitHub Releases (`releases/latest/download`, tidak kena batas API 60/jam) atau cermin lokal · SHA-256 + tanda tangan **ed25519** · versi minimum (update wajib) · ganti diri + buka ulang otomatis |
-| Lain-lain | Log harian di `%LOCALAPPDATA%\UjianOnlinePC\log` · pemulihan otomatis bila aplikasi mati mendadak · instance tunggal · halaman galat dengan coba-ulang otomatis · User-Agent `UjianOnlinePC/<versi>` |
+| Lain-lain | Log harian di `%LOCALAPPDATA%\UjianOnlinePC\log` · pemulihan otomatis bila aplikasi mati mendadak · instance tunggal · halaman galat dengan coba-ulang otomatis · User-Agent bisa dipilih: `UjianOnlinePC/<versi>`, `Exambro`, `exambro`, `cbt-`, `safeexambrowser`, `seb`, `edu.exam.seb`, `cbtredis` (boleh lebih dari satu) |
 
 ## Pemakaian di sekolah
 
@@ -42,13 +44,17 @@ Berkas cadangan (`pengaturan-<sekolah>-<tanggal>.json`) boleh disunting dengan N
 
 > `config.json` disegel (HMAC). Bila siswa mengeditnya dengan Notepad, aplikasi mendeteksinya,
 > menyimpan file itu sebagai `config.json.rusak`, dan kembali ke pengaturan bawaan (wajib atur sandi lagi).
+> `config.json.rusak` hanya barang bukti/cadangan — boleh dihapus. Pulihkan pengaturan dengan **Impor** berkas cadangan.
 
 **Penguncian penuh** butuh hak Administrator: centang *Minta hak Administrator saat dibuka* di Pengaturan
 (muncul UAC sekali tiap dibuka). Tanpa admin, Windows tidak mengizinkan aplikasi mematikan Task Manager
 di layar Ctrl+Alt+Del — Task Manager tetap ditutup paksa oleh pemantau proses dan dicatat sebagai pelanggaran.
 
-Prasyarat: **Microsoft Edge WebView2 Runtime** (sudah ada di Windows 11 dan hampir semua Windows 10;
-bila belum, aplikasi menawarkan tautan unduhannya). Linux: `sudo apt install libwebkit2gtk-4.1-0`.
+Mesin peramban: **Chromium** lewat Microsoft Edge WebView2 (sudah ada di Windows 11 dan hampir semua Windows 10,
+diperbarui otomatis oleh Microsoft). Bila belum terpasang, aplikasi menawarkan **pasang otomatis** (unduh ±2 MB
+lalu memasang diam-diam). Untuk lab **tanpa internet**, taruh *WebView2 Fixed Version Runtime* (unduh dari
+situs Microsoft, ekstrak) di folder `runtime\` di samping `UjianOnline.exe` — aplikasi memakainya lebih dulu;
+memperbaruinya cukup dengan mengganti isi folder itu. Linux: `sudo apt install libwebkit2gtk-4.1-0`.
 
 ### Opsi baris perintah
 
@@ -74,8 +80,9 @@ addEventListener('exambro:pelanggaran', (e) => {
 });
 ```
 
-Di sisi server, wajibkan exambro dengan memeriksa User-Agent mengandung `UjianOnlinePC/`
-(teks bisa diubah di Pengaturan → *Tambahan User-Agent*).
+Di sisi server, wajibkan exambro dengan memeriksa User-Agent mengandung penanda tertentu, misal `UjianOnlinePC/`.
+Penanda dipilih di Pengaturan → Lanjutan → *Penanda aplikasi (User-Agent)*: `UjianOnlinePC` (diberi nomor versi),
+`Exambro`, `exambro`, `cbt-`, `safeexambrowser`, `seb`, `edu.exam.seb`, `cbtredis`, atau teks sendiri — pisahkan dengan spasi.
 
 ## Pembaruan otomatis dari GitHub
 
