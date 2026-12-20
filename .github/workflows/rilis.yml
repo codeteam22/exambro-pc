@@ -69,6 +69,8 @@ jobs:
         env:
           KUNCI_RAHASIA_PEMBARUAN: ${{ secrets.KUNCI_RAHASIA_PEMBARUAN }}
         run: |
+          # checkout hanya membawa commit; ambil objek tag beranotasi untuk catatan rilis
+          git fetch --force --depth=1 origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
           CATATAN="$(git tag -l --format='%(contents:subject)' "${GITHUB_REF_NAME}")"
           go run ./cmd/rilis buat -dist dist -versi "${GITHUB_REF_NAME}" -minimum "${{ vars.VERSI_MINIMUM }}" -catatan "${CATATAN}"
       - name: Terbitkan rilis
