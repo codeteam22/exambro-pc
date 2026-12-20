@@ -138,7 +138,8 @@ Exe tanpa tanda tangan digital memicu peringatan *"Windows protected your PC"* d
 antivirus (exambro memang memblokir keyboard dan menutup aplikasi lain). Workflow sudah siap
 menandatangani otomatis lewat **SignPath Foundation** (gratis untuk proyek open-source):
 
-1. Tambahkan lisensi open-source ke repo (misal MIT), lalu daftar di <https://signpath.org>.
+1. Repo sudah berlisensi MIT ([LICENSE](LICENSE)) dan memuat *Code signing policy* di bawah. Daftarkan
+   proyek di <https://signpath.org> (formulir *Apply*), memakai akun GitHub pemilik repo.
 2. Setelah disetujui, isi secret `SIGNPATH_API_TOKEN` dan variable `SIGNPATH_ORGANIZATION_ID`,
    `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG` di repo GitHub.
 3. Rilis berikutnya otomatis bertanda tangan (SHA-256 di `versi.json` dihitung dari exe yang sudah ditandatangani).
@@ -146,6 +147,36 @@ menandatangani otomatis lewat **SignPath Foundation** (gratis untuk proyek open-
 Sementara belum bertanda tangan: di layar SmartScreen pilih **More info → Run anyway** (cukup sekali per PC
 bila aplikasi dipasang lewat *Pasang di komputer*), dan laporkan deteksi palsu antivirus ke
 <https://www.microsoft.com/wdsi/filesubmission>.
+
+## Code signing policy
+
+Free code signing on Windows is provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org) (once the project is approved; until then releases are unsigned).
+
+- Only executables built by the GitHub Actions workflow of this repository (`.github/workflows`) from a
+  release tag are submitted for signing. Nothing built on a developer machine is signed.
+- Committers and reviewers: members of [codeteam22](https://github.com/codeteam22).
+- Approvers: owner of [codeteam22](https://github.com/codeteam22), who approves every signing request
+  for a release.
+
+### Privacy policy
+
+This program will not transfer any information to other networked systems unless specifically requested
+by the user or the person installing or operating it. In particular, it only connects to:
+
+- the exam servers configured by the exam supervisor (to show the exam and, for CBT Ujian Online servers,
+  to read the school's app settings);
+- GitHub Releases of this repository (`github.com/codeteam22/exambro-pc/releases`) to check for and download
+  updates, or another repository configured by the supervisor;
+- Microsoft, only to install the Microsoft Edge WebView2 Runtime when it is missing.
+
+It sends no telemetry, analytics or personal data. Logs stay on the computer
+(`%LOCALAPPDATA%\UjianOnlinePC\log`).
+
+## Lisensi
+
+[MIT](LICENSE) © 2026 CODETEAM. Komponen pihak ketiga memakai lisensinya masing-masing
+(misalnya `third_party/go-webview2`, MIT).
 
 ## Build lokal
 
