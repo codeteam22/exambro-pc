@@ -17,7 +17,7 @@ func TestDeteksiLamtim(t *testing.T) {
 				map[bool]string{true: "true", false: "false"}[strings.Contains(r.UserAgent(), "exambro")] +
 				`,"cbt_exam_path":"cbtexam","nama_sekolah":"SMK Contoh",
 				"apk":{"kode_keluar_hash":"$2y$10$abcdefghijklmnopqrstuuJ0Qw7v4cX1d2mN3bV5cX6zY7aB8cD9e",
-				"setelan":{"nama_aplikasi":"Asesmen","nama_sekolah":"","nama_ujian":"PAS Ganjil","pengumuman":"Bawa kartu","logo":"logo-0123456789ab.png","baterai_min":20}}}`))
+				"setelan":{"nama_aplikasi":"Asesmen","nama_sekolah":"","nama_ujian":"PAS Ganjil","pengumuman":"Bawa kartu","logo":"/api/app-mode/apk-aset/logo-0123456789ab.png","baterai_min":20}}}`))
 		case "/api/app-mode/apk-aset/logo-0123456789ab.png":
 			_, _ = w.Write(png)
 		default:
@@ -45,5 +45,23 @@ func TestDeteksiLamtim(t *testing.T) {
 	defer biasa.Close()
 	if (klienServer{}).deteksiLamtim(biasa.URL) != nil {
 		t.Fatal("server lain tidak boleh dianggap lamtim")
+	}
+}
+
+func TestAlamatLogoLamtim(t *testing.T) {
+	d := "https://cbt.sekolah.sch.id"
+	kasus := map[string]string{
+		"logo-682ff8b91d70.png":                                d + "/api/app-mode/apk-aset/logo-682ff8b91d70.png",
+		"/api/app-mode/apk-aset/logo-682ff8b91d70.png":         d + "/api/app-mode/apk-aset/logo-682ff8b91d70.png",
+		"/go-api/api/app-mode/apk-aset/logo-682ff8b91d70.webp": d + "/go-api/api/app-mode/apk-aset/logo-682ff8b91d70.webp",
+		d + "/api/app-mode/apk-aset/logo-682ff8b91d70.jpg":     d + "/api/app-mode/apk-aset/logo-682ff8b91d70.jpg",
+		"https://jahat.example/logo-682ff8b91d70.png":          "",
+		"/api/app-mode/apk-aset/bel-682ff8b91d70.mp3":          "",
+		"": "",
+	}
+	for masuk, harap := range kasus {
+		if dapat := alamatLogoLamtim(d, masuk); dapat != harap {
+			t.Errorf("%q → %q, harap %q", masuk, dapat, harap)
+		}
 	}
 }

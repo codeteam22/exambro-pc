@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path"
 	"regexp"
 	"strings"
 	"time"
@@ -143,6 +144,29 @@ type infoLamtim struct {
 
 var polaLogoLamtim = regexp.MustCompile(`^logo-[a-f0-9]{12}\.(png|jpe?g|webp)$`)
 
+// alamatLogoLamtim: server mengirim nama berkas ("logo-xxx.png") atau alamat
+// lengkap/relatif ("/api/app-mode/apk-aset/logo-xxx.png", lewat /go-api, dst.).
+// Hanya berkas logo di host server yang sama yang diunduh.
+func alamatLogoLamtim(dasar, logo string) string {
+	logo = strings.TrimSpace(logo)
+	if logo == "" {
+		return ""
+	}
+	if !strings.Contains(logo, "/") {
+		logo = "/api/app-mode/apk-aset/" + logo
+	}
+	b, err1 := url.Parse(dasar)
+	l, err2 := url.Parse(logo)
+	if err1 != nil || err2 != nil {
+		return ""
+	}
+	u := b.ResolveReference(l)
+	if u.Host != b.Host || !polaLogoLamtim.MatchString(path.Base(u.Path)) {
+		return ""
+	}
+	return u.String()
+}
+
 // dasarURL skema://host[:port] dari u.
 func dasarURL(u string) string {
 	p, err := url.Parse(u)
@@ -205,8 +229,8 @@ func (k klienServer) deteksiLamtim(u string) *infoLamtim {
 		info.NamaUjian = strings.TrimSpace(s.NamaUjian)
 		info.Pengumuman = strings.TrimSpace(s.Pengumuman)
 		info.BateraiMin = s.BateraiMin
-		if polaLogoLamtim.MatchString(s.Logo) {
-			info.Logo = k.unduhLogo(dasar + "/api/app-mode/apk-aset/" + s.Logo)
+		if u := alamatLogoLamtim(dasar, s.Logo); u != "" {
+			info.Logo = k.unduhLogo(u)
 		}
 	}
 	return info

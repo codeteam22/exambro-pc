@@ -24,6 +24,9 @@ type Jendela struct {
 	p     Penanganan
 	siap  bool
 	pidWV uint32
+	// dlmAman > 0: sedang di dalam j.aman — galat WebView2 dilempar sebagai
+	// panic lalu ditangkap, bukan menutup aplikasi.
+	dlmAman int
 	// antiTangkap: jendela disembunyikan dari tangkapan layar juga di luar
 	// ujian (beranda), kecuali pengawas mengizinkan screenshot.
 	antiTangkap bool
@@ -145,6 +148,12 @@ func (j *Jendela) pasangPeramban() error {
 		if !j.siap && galatFatal == nil {
 			galatFatal = err
 		}
+		// go-webview2 memanggil os.Exit(1) setelah callback ini untuk galat
+		// APA PUN (misal MoveFocus "The parameter is incorrect" setelah dialog
+		// pilih berkas ditutup). Di dalam j.aman, batalkan lewat panic.
+		if j.dlmAman > 0 {
+			panic(galatPeramban{err})
+		}
 	})
 	cr.MessageCallback = func(pesan string, sender *edge.ICoreWebView2, args *edge.ICoreWebView2WebMessageReceivedEventArgs) {
 		sumber, _ := args.GetSource()
@@ -229,7 +238,7 @@ func (j *Jendela) pasangPeramban() error {
 		cr.Init(j.opsi.SkripAwal)
 	}
 	j.siap = true
-	cr.Focus()
+	j.Fokus()
 	if j.p.Siap != nil {
 		j.p.Siap()
 	}
@@ -238,26 +247,35 @@ func (j *Jendela) pasangPeramban() error {
 
 // ---- API publik (thread UI) -------------------------------------------------
 
-// Navigasi membuka URL di jendela utama.
-func (j *Jendela) Navigasi(u string) {
-	if j.cr != nil && j.siap {
-		j.cr.Navigate(u)
+// galatPeramban galat WebView2 yang diabaikan (lihat SetErrorCallback).
+type galatPeramban struct{ error }
+
+// aman menjalankan fn; galat WebView2 di dalamnya dicatat saja, tidak
+// menutup aplikasi (thread UI).
+func (j *Jendela) aman(fn func()) {
+	if j.cr == nil || !j.siap {
+		return
 	}
+	j.dlmAman++
+	defer func() {
+		j.dlmAman--
+		if r := recover(); r != nil {
+			if _, ok := r.(galatPeramban); !ok {
+				panic(r)
+			}
+		}
+	}()
+	fn()
 }
+
+// Navigasi membuka URL di jendela utama.
+func (j *Jendela) Navigasi(u string) { j.aman(func() { j.cr.Navigate(u) }) }
 
 // Eval menjalankan JavaScript di halaman aktif.
-func (j *Jendela) Eval(js string) {
-	if j.cr != nil && j.siap {
-		j.cr.Eval(js)
-	}
-}
+func (j *Jendela) Eval(js string) { j.aman(func() { j.cr.Eval(js) }) }
 
 // Fokus memindahkan fokus keyboard ke halaman.
-func (j *Jendela) Fokus() {
-	if j.cr != nil && j.siap {
-		j.cr.Focus()
-	}
-}
+func (j *Jendela) Fokus() { j.aman(func() { j.cr.Focus() }) }
 
 // Tutup menutup jendela; loop pesan berakhir.
 func (j *Jendela) Tutup() {
@@ -345,9 +363,7 @@ func wndProc(hwnd, pesan, wParam, lParam uintptr) uintptr {
 		j.jalankanAntrean()
 		return 0
 	case wmSize:
-		if j.cr != nil && j.siap {
-			j.cr.Resize()
-		}
+		j.aman(func() { j.cr.Resize() })
 		return 0
 	case wmMove:
 		if j.cr != nil && j.siap {
